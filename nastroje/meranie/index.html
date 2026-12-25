@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>meranie</title><script type="module">
+import { precitaj } from "/citacka.js";
+const obr = async (n, s) => { const b = await createImageBitmap(await (await fetch("/skusky/" + n)).blob()); const c = new OffscreenCanvas(b.width * s, b.height * s), x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(b, 0, 0, c.width, c.height); return c.convertToBlob({ type: "image/png" }); };
+window.lahka = async (n, s) => { const r = await precitaj(await obr(n, s)).catch((e) => ({ chyba: e.message, denik: e.denik })); return r; };
+window.povodna = async (n, s) => {
+  const W = Worker; let w; window.Worker = class extends W { constructor() { super("/meranie/povodna.worker.js", { type: "module" }); } };
+  const { createRecognizer } = await import("/lib/homr/index.js"); const t = performance.now();
+  const rec = await createRecognizer({ baseUrl: "/povodne-modely/", prefer: "wasm", wasmPaths: "/lib/ort/" });
+  const r = await rec.recognizePage(await obr(n, s), { ocr: false });
+  const k = new BroadcastChannel("mb"); const mb = await new Promise((ok) => { k.onmessage = (e) => ok(e.data); k.postMessage(1); });
+  window.Worker = W; return { musicXml: r.musicXml, chyba: r.error || undefined, log: r.ok ? undefined : r.log, denik: [{ rola: "vsetko", wasmMB: mb, sekund: Math.round((performance.now() - t) / 100) / 10 }] };
+};
+window.pripravene = true;
+</script>

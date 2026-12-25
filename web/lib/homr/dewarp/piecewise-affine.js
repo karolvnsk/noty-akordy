@@ -1,0 +1,142 @@
+/**
+ * homr's PiecewiseAffineTransform (staff_dewarping.py): one affine map per
+ * triangle of a mesh over the source points, applied to an image triangle by
+ * triangle with getAffineTransform, warpAffine and a fillConvexPoly mask. The
+ * OpenCV calls go through opencv.js so that the bilinear sampling, the
+ * fixed-point matrix and the polygon rasterisation are OpenCV's own.
+ */
+import { planeToMat } from "../cv/mat-plane.js";
+import { withMatScope } from "../cv/opencv.js";
+import { pySliceBounds } from "../image/numeric.js";
+import { createGray } from "../image/plane.js";
+import { findSimplex, float32Points, } from "./delaunay.js";
+const corners = (points, [i, j, k]) => {
+    const a = points[i];
+    const b = points[j];
+    const c = points[k];
+    if (a === undefined || b === undefined || c === undefined) {
+        throw new RangeError(`triangle ${i}, ${j}, ${k} indexes past the points`);
+    }
+    return [a, b, c];
+};
+/** `_is_degenerate_triangle` on float32 corners: NumPy 2 keeps every step in float32. */
+function isDegenerate([a, b, c]) {
+    const f = Math.fround;
+    const cross = f(f(f(b.x - a.x) * f(c.y - a.y)) - f(f(b.y - a.y) * f(c.x - a.x)));
+    return f(Math.abs(cross) / 2) < 1e-6;
+}
+const pointMat = (cv, scope, type, values) => scope.keep(cv.matFromArray(values.length / 2, 1, type, [...values]));
+const flat = (points) => points.flatMap((p) => [p.x, p.y]);
+function boundingRect(cv, scope, points) {
+    return cv.boundingRect(pointMat(cv, scope, cv.CV_32FC2, flat(points)));
+}
+/** cv2.getAffineTransform on float32 corners; null where cv2 raises. */
+function affineOf(cv, scope, from, to) {
+    try {
+        const matrix = scope.keep(cv.getAffineTransform(pointMat(cv, scope, cv.CV_32FC2, flat(from)), pointMat(cv, scope, cv.CV_32FC2, flat(to))));
+        const m = matrix.data64F;
+        return [m[0] ?? 0, m[1] ?? 0, m[2] ?? 0, m[3] ?? 0, m[4] ?? 0, m[5] ?? 0];
+    }
+    catch {
+        return null;
+    }
+}
+/** `PiecewiseAffineTransform.estimate`, on a mesh already built over `src`. */
+export function estimatePiecewiseAffine(cv, mesh, dst) {
+    const dst32 = float32Points(dst);
+    const matrices = withMatScope((scope) => mesh.triangles.map((triangle) => {
+        const from = corners(mesh.points, triangle);
+        const to = corners(dst32, triangle);
+        return isDegenerate(from) || isDegenerate(to)
+            ? null
+            : affineOf(cv, scope, from, to);
+    }));
+    return { dst: dst32, matrices, mesh };
+}
+/** `transform_point`: the matrix of the first triangle holding the point, or the point itself. */
+export function transformPoint(transform, point) {
+    const m = transform.matrices[findSimplex(transform.mesh, point)];
+    if (m === undefined || m === null) {
+        return point;
+    }
+    const x = Math.fround(point.x);
+    const y = Math.fround(point.y);
+    return { x: m[0] * x + m[1] * y + m[2], y: m[3] * x + m[4] * y + m[5] };
+}
+const shifted = ([a, b, c], by) => {
+    const move = (p) => ({
+        x: Math.fround(p.x - by.x),
+        y: Math.fround(p.y - by.y),
+    });
+    return [move(a), move(b), move(c)];
+};
+const isEmpty = (rect) => rect.width <= 0 || rect.height <= 0;
+/** The body of warp_image's loop up to the np.where, or null where homr skips the triangle. */
+function warpTriangle(cv, scope, source, from, to, fill) {
+    const fromRect = boundingRect(cv, scope, from);
+    const toRect = boundingRect(cv, scope, to);
+    if (isEmpty(fromRect) || isEmpty(toRect)) {
+        return null;
+    }
+    const fromCropped = shifted(from, fromRect);
+    const toCropped = shifted(to, toRect);
+    if (isDegenerate(fromCropped) || isDegenerate(toCropped)) {
+        return null;
+    }
+    const matrix = affineOf(cv, scope, fromCropped, toCropped);
+    const rows = pySliceBounds(fromRect.y, fromRect.y + fromRect.height, source.rows);
+    const cols = pySliceBounds(fromRect.x, fromRect.x + fromRect.width, source.cols);
+    if (matrix === null || rows.stop === rows.start || cols.stop === cols.start) {
+        return null;
+    }
+    const view = scope.keep(source.roi(new cv.Rect(cols.start, rows.start, cols.stop - cols.start, rows.stop - rows.start)));
+    const warped = scope.keep(new cv.Mat());
+    cv.warpAffine(view, warped, scope.keep(cv.matFromArray(2, 3, cv.CV_64F, [...matrix])), new cv.Size(toRect.width, toRect.height), cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(fill, fill, fill, fill));
+    const mask = scope.keep(cv.Mat.zeros(toRect.height, toRect.width, cv.CV_8UC1));
+    const vertices = flat(toCropped).map((v) => Math.trunc(v));
+    cv.fillConvexPoly(mask, pointMat(cv, scope, cv.CV_32SC2, vertices), new cv.Scalar(255));
+    return {
+        mask: Uint8Array.from(mask.data),
+        pixels: Uint8Array.from(warped.data),
+        rect: toRect,
+    };
+}
+/** `np.where(mask > 0, warped, output)` over the part of the rect inside the output. */
+function paint(output, { mask, pixels, rect }) {
+    const { width } = output;
+    const y2 = Math.min(output.height, rect.y + rect.height);
+    const x2 = Math.min(width, rect.x + rect.width);
+    for (let y = Math.max(0, rect.y); y < y2; y += 1) {
+        for (let x = Math.max(0, rect.x); x < x2; x += 1) {
+            const local = (y - rect.y) * rect.width + (x - rect.x);
+            if ((mask[local] ?? 0) > 0) {
+                output.data[y * width + x] = pixels[local] ?? 0;
+            }
+        }
+    }
+}
+/**
+ * `warp_image(image, fill_color, order=1)`: starts from an image of `fill`
+ * and paints each triangle in mesh order, so a later triangle wins on every
+ * pixel two masks share.
+ */
+export function warpImage(cv, transform, image, fill = 1) {
+    const output = createGray(image.width, image.height, fill);
+    withMatScope((outer) => {
+        const source = planeToMat(cv, outer, image);
+        transform.mesh.triangles.forEach((triangle, index) => {
+            const from = corners(transform.mesh.points, triangle);
+            const to = corners(transform.dst, triangle);
+            if (transform.matrices[index] === null ||
+                isDegenerate(from) ||
+                isDegenerate(to)) {
+                return;
+            }
+            const piece = withMatScope((scope) => warpTriangle(cv, scope, source, from, to, fill));
+            if (piece !== null) {
+                paint(output, piece);
+            }
+        });
+    });
+    return output;
+}
