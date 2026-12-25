@@ -6,13 +6,14 @@ import { slova } from "./rozlozenie.js";
 import { vytvorPdf } from "./pdf.js";
 import * as sklad from "./sklad.js";
 import { citajNoty } from "./noty.js";
+import { jePdf, otvorPdf, stranaNaObrazok, textStrany } from "./vstup-pdf.js";
 
 const $ = (id) => document.getElementById(id), PRIEBEH = "noty.priebeh", ZOBRAZENIE = "noty.zapis";
 let skladba = null, bezi = false, adresy = [];
 
 // ---------- obrazovky ----------
 function obrazovka(meno, titul) {
-  for (const o of ["uvod", "citanie", "skladba", "noty"]) $("o-" + o).hidden = o !== meno;
+  for (const o of ["uvod", "strany", "citanie", "skladba", "noty"]) $("o-" + o).hidden = o !== meno;
   $("spat").hidden = meno === "uvod" || meno === "citanie"; $("titul").textContent = titul; document.body.classList.toggle("siroke", meno === "skladba"); scrollTo(0, 0);
 }
 function hlas(t, zle = false) { $("hlasenie").hidden = !t; $("hlasenie").textContent = t; $("hlasenie").classList.toggle("zle", zle); }
@@ -22,7 +23,7 @@ async function uvod() {
   $("prazdne").hidden = s.length > 0; $("zaloha").disabled = !s.length;
   $("zoznam").replaceChildren(...s.map((x) => { const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"); b.textContent = x.nazov || "Bez názvu"; m.textContent = new Date(x.zmenene).toLocaleString("sk-SK", { dateStyle: "medium", timeStyle: "short" }); b.append(m); b.onclick = () => otvor(x.id); li.append(b); return li; }));
 }
-$("spat").onclick = () => { hlas(""); uvod(); };
+$("spat").onclick = () => { hlas(""); zrusVyber?.(); uvod(); };
 
 // ---------- čítanie ----------
 async function sleduj(druh, praca) {
@@ -31,12 +32,42 @@ async function sleduj(druh, praca) {
   const cas = setInterval(ukaz, 1000); ukaz(); try { zamok = await navigator.wakeLock?.request("screen"); } catch {}
   try { return await praca((t) => { krok = t; ukaz(); }); } finally { clearInterval(cas); localStorage.removeItem(PRIEBEH); zamok?.release?.().catch(() => {}); bezi = false; }
 }
-function nahlad(f) { const u = URL.createObjectURL(f); $("nahlad").src = u; $("nahlad").onload = () => URL.revokeObjectURL(u); }
+function nahlad(f) { const u = URL.createObjectURL(f); $("nahlad").hidden = false; $("nahlad").src = u; $("nahlad").onload = () => URL.revokeObjectURL(u); }
+// Zo súborov spraví strany: fotka je jedna strana, z PDF si strany vyberie používateľ. null = výber zrušený
+let zrusVyber = null;
+async function naStrany(subory, jedna) {
+  const von = [];
+  for (const f of subory) {
+    if (!jePdf(f)) { von.push({ foto: f }); continue; }
+    obrazovka("citanie", "Otváram PDF"); $("stav").textContent = "Otváram PDF"; $("nahlad").hidden = true;
+    const pdf = await otvorPdf(f), cisla = pdf.numPages === 1 ? [1] : await vyberStrany(pdf, f.name, jedna); if (!cisla) { pdf.loadingTask.destroy(); return null; }
+    for (const c of cisla) von.push({ pdf, cislo: c });
+  }
+  return von;
+}
+function vyberStrany(pdf, meno, jedna) {
+  obrazovka("strany", meno.replace(/\.pdf$/i, "")); $("s-rada").textContent = jedna ? "Ťukni na stranu, ktorú mám prečítať." : "Ťukni na strany jednej skladby, ktoré mám prečítať."; const vybrane = new Set(); let koniec = false, rad = Promise.resolve();
+  const stav = () => { $("s-citaj").disabled = !vybrane.size; $("s-citaj").textContent = vybrane.size > 1 ? `Prečítať (${vybrane.size})` : "Prečítať"; }; stav(); $("s-lista").hidden = jedna; $("s-vsetky").hidden = pdf.numPages > 10;
+  return new Promise((ok) => {
+    const hotovo = (v) => { koniec = true; zrusVyber = null; io.disconnect(); for (const i of $("s-nahlady").querySelectorAll("img")) URL.revokeObjectURL(i.src); $("s-nahlady").replaceChildren(); ok(v); };
+    // náhľady sa kreslia po jednom a len tie, ktoré je vidno
+    const io = new IntersectionObserver((z) => { for (const { target: b, isIntersecting } of z) if (isIntersecting) { io.unobserve(b); rad = rad.then(async () => { if (koniec) return; const u = URL.createObjectURL(await stranaNaObrazok(pdf, +b.dataset.c, 360)); if (koniec) return URL.revokeObjectURL(u); b.prepend(Object.assign(new Image(), { src: u, alt: "" })); }).catch(() => {}); } }, { rootMargin: "300px" });
+    zrusVyber = () => hotovo(null);
+    $("s-nahlady").replaceChildren(...Array.from({ length: pdf.numPages }, (_, i) => { const b = document.createElement("button"), t = document.createElement("span"); b.dataset.c = i + 1; b.setAttribute("aria-pressed", "false"); t.textContent = `Strana ${i + 1}`; b.append(t); b.onclick = () => { if (jedna) return hotovo([i + 1]); const je = !vybrane.delete(i + 1); if (je) vybrane.add(i + 1); b.setAttribute("aria-pressed", je); stav(); }; io.observe(b); return b; }));
+    $("s-vsetky").onclick = () => { for (const b of $("s-nahlady").children) { vybrane.add(+b.dataset.c); b.setAttribute("aria-pressed", "true"); } stav(); };
+    $("s-citaj").onclick = () => hotovo([...vybrane].sort((a, b) => a - b));
+  });
+}
+const zavriPdf = (strany) => new Set(strany.map((s) => s.pdf).filter(Boolean)).forEach((p) => p.loadingTask.destroy());
+
 $("f-akordy").onchange = async (e) => {
-  const f = [...e.target.files]; e.target.value = ""; if (!f.length || bezi) return; nahlad(f[0]);
+  const subory = [...e.target.files]; e.target.value = ""; if (!subory.length || bezi) return; let strany = [];
   try {
+    strany = await naStrany(subory, false); if (!strany?.length) return uvod(); if (strany[0].foto) nahlad(strany[0].foto); else $("nahlad").hidden = true;
     const nova = await sleduj("akordy", async (h) => {
-      const v = await precitajAkordy(f, h); h("Ukladám"); const fotky = []; for (const x of f) fotky.push(await zmensi(x));
+      const f = [], vstup = [];
+      for (const s of strany) { if (s.foto) { f.push(s.foto); vstup.push(s.foto); continue; } h(`Otváram stranu ${s.cislo}`); const o = await stranaNaObrazok(s.pdf, s.cislo); f.push(o); vstup.push(await textStrany(s.pdf, s.cislo) ?? o); }
+      const v = await precitajAkordy(vstup, h); h("Ukladám"); const fotky = []; for (const x of f) fotky.push(await zmensi(x));
       const prvy = v.riadky.findIndex((r) => r.text.trim()), nadpis = prvy >= 0 && !v.riadky[prvy].akordy.length && v.riadky[prvy].text.length < 60 ? v.riadky.splice(0, prvy + 1).at(-1).text : "";
       while (v.riadky.length && !v.riadky[0].text && !v.riadky[0].akordy.length) v.riadky.shift();
       return { id: crypto.randomUUID(), druh: "akordy", nazov: nadpis || "Nová skladba", zapis: v.zapis, zobrazenie: localStorage.getItem(ZOBRAZENIE) ?? "sk", posun: 0, riadky: v.riadky, fotky, zmenene: Date.now() };
@@ -44,9 +75,11 @@ $("f-akordy").onchange = async (e) => {
     if (!nova.riadky.length) { await uvod(); return hlas("Na fotke som nenašiel text. Skús ju odfotiť rovno, zblízka a pri dobrom svetle.", true); }
     skladba = nova; ukazSkladbu(); zmena(); navigator.storage?.persist?.().catch(() => {});
     if (!nova.riadky.some((r) => r.akordy.length)) hlas("Prečítal som text, ale nenašiel som akordy. Pridaj ich ťuknutím na slabiku.", true);
-  } catch (x) { console.error(x); skladba = null; await uvod(); hlas(`Čítanie sa nepodarilo: ${x?.message ?? x}`, true); }
+  } catch (x) { console.warn(x); skladba = null; await uvod(); hlas(`Čítanie sa nepodarilo: ${x?.message ?? x}`, true); } finally { zavriPdf(strany ?? []); }
 };
-$("f-noty").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f || bezi) return; nahlad(f); await citajNoty(f, sleduj); obrazovka("noty", "Skúška čítania nôt"); };
+$("f-noty").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f || bezi) return; let s = [];
+  try { s = await naStrany([f], true); if (!s) return uvod(); const o = s[0].foto ?? await stranaNaObrazok(s[0].pdf, s[0].cislo, 2000); zavriPdf(s); nahlad(o); await citajNoty(o, sleduj); obrazovka("noty", "Skúška čítania nôt"); }
+  catch (x) { zavriPdf(s ?? []); await uvod(); hlas(`Čítanie sa nepodarilo: ${x?.message ?? x}`, true); } };
 
 // ---------- ukladanie ----------
 let casovac = null;

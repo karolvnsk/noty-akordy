@@ -28,6 +28,8 @@ function poloha(x, znaky, sirka) {
   const prvy = znaky[0], posl = znaky.at(-1);
   if (x <= prvy.x0) return 0;
   if (x >= posl.x1) return posl.i + 1 + Math.round((x - posl.x1) / sirka);
+  // akord nad medzerou patrí k začiatku ďalšieho slova
+  const po = znaky.findIndex((z) => z.x0 > x); if (po > 0 && x >= znaky[po - 1].x1 - sirka * 0.15 && znaky[po].i > znaky[po - 1].i + 1) return znaky[po].i;
   // písmeno, ktorého ľavý okraj je k akordu najbližšie
   let naj = prvy; for (const z of znaky) if (Math.abs(z.x0 - x) < Math.abs(naj.x0 - x)) naj = z;
   return naj.i;
@@ -48,7 +50,7 @@ export function zlozSkladbu(riadky) {
     if (pred && pred.stlpec === r.stlpec && vrch(r) - spod(pred) > vyska * 1.3 || pred && pred.stlpec !== r.stlpec) von.push({ text: "", akordy: [] });
     if (!akordove.has(r)) { von.push({ text: r.slova.map((s) => s.text).join(" "), akordy: [] }); continue; }
     const dalsi = vsetky[i + 1];
-    if (dalsi && !akordove.has(dalsi) && dalsi.stlpec === r.stlpec && vrch(dalsi) - spod(r) < vyska * 1.3) {
+    if (dalsi && !akordove.has(dalsi) && dalsi.stlpec === r.stlpec && vrch(dalsi) - spod(r) < vyska * 1.6) {
       let text = ""; const znaky = [];
       for (const s of dalsi.slova) { if (text) text += " "; for (const z of s.znaky) { znaky.push({ x0: z.x0, x1: z.x1, i: text.length }); text += z.text; } }
       von.push({ text, akordy: naAkordy(r, znaky) }); i++;
