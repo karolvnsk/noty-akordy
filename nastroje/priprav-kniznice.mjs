@@ -40,3 +40,10 @@ for (const f of readdirSync(join(lib, "homr"), { recursive: true })) {
 licencia("homr-web/LICENSE", "homr/LICENSE"); licencia("homr-web/NOTICE", "homr/NOTICE");
 licencia("delaunator/LICENSE", "delaunator.LICENSE"); licencia("robust-predicates/LICENSE", "robust-predicates/LICENSE");
 console.log("knižnice pripravené");
+
+// Tesseract (čítanie akordov a textu): len jadrá LSTM a malé slovenské dáta
+const tess = join(lib, "tesseract"); mkdirSync(tess);
+for (const f of ["tesseract.esm.min.js", "worker.min.js"]) writeFileSync(join(tess, f), readFileSync(join(nm, "tesseract.js/dist", f), "utf8").replace(/\n\/\/# sourceMappingURL.*/, ""));
+for (const f of ["tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-relaxedsimd-lstm.wasm.js"]) cpSync(join(nm, "tesseract.js-core", f), join(tess, f));
+cpSync(join(nm, "@tesseract.js-data/slk/4.0.0_best_int/slk.traineddata.gz"), join(tess, "slk.traineddata.gz"));
+licencia("tesseract.js/LICENSE.md", "tesseract/LICENSE.md"); licencia("tesseract.js-core/LICENSE", "tesseract/jadro.LICENSE");

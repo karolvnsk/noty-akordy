@@ -1,0 +1,24 @@
+:root{color-scheme:light dark;--m:#0b4fa8;--akord:light-dark(#0b4fa8,#7db4ff);--zle:light-dark(#b3261e,#ff8a80);--ciara:#8886;font:17px/1.4 -apple-system,system-ui,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:42rem;padding:env(safe-area-inset-top) max(1rem,env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
+body.siroke{max-width:80rem}
+header{display:flex;align-items:center;gap:.6rem;min-height:3.2rem}h1{font-size:1.35rem;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}h2{font-size:1.1rem;margin:1.4rem 0 .5rem}
+button,.tl{display:block;width:100%;min-height:2.8rem;padding:.6rem .9rem;border:0;border-radius:.7rem;background:var(--m);color:#fff;font-family:inherit;font-weight:600;font-size:1rem;line-height:1.3;text-align:center;text-decoration:none;cursor:pointer;touch-action:manipulation}
+.vedl{background:#8883;color:inherit}.zmazat{background:none;color:var(--zle)}.plne{background:#b3261e;color:#fff}.ikona{width:auto;background:none;color:var(--akord);padding:.4rem .4rem .4rem 0}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}label:focus-within,:focus-visible{outline:3px solid var(--akord);outline-offset:2px}
+.velke{display:block;background:var(--m);color:#fff;border-radius:1rem;padding:1.4rem 1.2rem;margin:.7rem 0;cursor:pointer}.velke.druhe{background:#37474f}.velke b{display:block;font-size:1.6rem;letter-spacing:.03em}.velke small{opacity:.9}
+.dvojica{display:flex;gap:.6rem;margin:.6rem 0}.dvojica>*{flex:1}
+#zoznam{list-style:none;margin:0;padding:0}#zoznam button{background:none;color:inherit;text-align:left;border-bottom:1px solid var(--ciara);border-radius:0;padding:.7rem 0;font-weight:500}#zoznam small{display:block;opacity:.7;font-weight:400}
+.box{border:1px solid var(--ciara);border-radius:.8rem;padding:.7rem 1rem;margin:.7rem 0}.box.zle{border-color:var(--zle)}pre{white-space:pre-wrap;font-size:.8rem;margin:0}
+#stav{font-weight:600;font-size:1.1rem}progress{width:100%}#nahlad{max-width:100%;max-height:50vh;border-radius:.5rem;margin-top:1rem}
+#fotky{height:34vh;overflow:auto;border:1px solid var(--ciara);border-radius:.6rem;background:#8882;-webkit-overflow-scrolling:touch}#fotky img{display:block;width:100%}#fotky.velka img{width:220%}
+#nazov{width:100%;font-family:inherit;font-weight:700;font-size:1.25rem;line-height:1.3;border:0;border-bottom:1px solid var(--ciara);background:none;color:inherit;padding:.6rem 0;border-radius:0}
+#lista{position:sticky;top:0;background:Canvas;display:flex;flex-wrap:wrap;gap:.45rem;padding:.6rem 0;z-index:1}#lista>button{flex:1 1 40%;width:auto;padding:.5rem .7rem}.skupina{flex:1 1 40%;justify-content:space-between}.skupina{display:flex;align-items:center;border-radius:.7rem;background:#8883}.skupina button{width:3rem;font-size:1.4rem;background:none;color:inherit;padding:0}#posun{min-width:2rem;text-align:center;font-weight:700}
+#rada{margin:.2rem 0 .8rem}#text{font-size:1.08rem;overflow-wrap:anywhere}
+.r{padding:.12rem 0;cursor:pointer}.r.medzera{min-height:1.2rem}.slovo{display:inline-block;white-space:nowrap;vertical-align:bottom}.usek{display:inline-block;vertical-align:bottom}.usek .t{white-space:pre;display:block;min-height:1.4em}.r.bezslov .t{min-height:0;height:0;overflow:hidden}
+.usek .a{display:block;height:1.45em;padding-right:.35em}.a button{display:inline;width:auto;min-height:0;padding:.05em .1em;margin:0;background:none;color:var(--akord);font-weight:700;border-radius:.25em}
+.neisty,.a button.neisty{color:var(--zle);text-decoration:underline wavy 1px}.chyba{color:var(--zle);margin:.3rem 0;min-height:1.2em}
+#zmazat{margin-top:2rem}
+dialog{border:0;border-radius:1rem;padding:1rem 1.1rem 1.2rem;width:min(26rem,calc(100vw - 2rem));max-height:88vh;margin:auto}dialog::backdrop{background:#0008}dialog h2{margin:.2rem 0 .7rem}dialog button,dialog .tl{margin:.5rem 0}dialog .dvojica button{margin:0}
+dialog input,textarea{width:100%;font-family:inherit;font-weight:600;font-size:1.4rem;line-height:1.3;padding:.5rem .7rem;border:1px solid var(--ciara);border-radius:.6rem;background:none;color:inherit}textarea{font-size:1.05rem;font-weight:400}#ds-nahlad{width:100%;border:1px solid var(--ciara)}
+@media(min-width:900px){.siroke #o-skladba{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}.siroke #fotky{height:calc(100vh - 5rem);position:sticky;top:1rem}.siroke #o-skladba.bezfotky{display:block}}

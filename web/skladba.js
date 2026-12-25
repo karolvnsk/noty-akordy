@@ -1,0 +1,60 @@
+// Zloženie prečítaných slov do skladby: riadok = { text, akordy: [{ poz, a, text, neiste }] }.
+// „poz“ je poradie písmena v texte, nad ktorým akord stojí.
+import { citajAkord, odhadniZapis } from "./akordy.js";
+
+/** Časté zámeny pri čítaní akordov. */
+export function opravAkord(s) {
+  let t = s.replace(/\?7?$/, "7").replace(/[|„“”"'‚‘’`.,;:!]+$/g, "").replace(/^[|„“”"'‚‘’`.,;:!]+/g, "").replace(/[♯]/g, "#").replace(/^[[({]([eoc]?[jJ)\]]?)$/, "C").replace(/^[€©¢]/, "C").replace(/^6(?=mi|\/|$)/, "G");
+  t = t.replace(/^([A-H](?:is|es|s|#|b)?)n[il1](?!m)/, "$1mi").replace(/rni/g, "mi").replace(/m[l1I|í!]/g, "mi").replace(/nii|rn(?=\d|$)/g, "mi").replace(/ma[jJ]/g, "maj").replace(/su[s5]/g, "sus").replace(/^([A-H])([mM])I/, "$1mi").replace(/\$/g, "s");
+  t = t.replace(/^([A-H](?:is|es|s|#|b)?(?:mi|m)?\d?)[Il1|]([A-H](?:is|es|s|#|b)?)$/, "$1/$2");
+  return t;
+}
+
+export const jeAkord = (t) => { const o = opravAkord(t); return !!(citajAkord(o, "sk") ?? citajAkord(o, "en")); };
+const jeSmeti = (t) => !/[\p{L}\p{N}]/u.test(t);
+
+/** Podiel slov v riadku, ktoré sú akordy. */
+export function podielAkordov(slova) {
+  const s = slova.filter((x) => !jeSmeti(x.text)); if (!s.length) return 0;
+  return s.filter((x) => jeAkord(x.text)).length / s.length;
+}
+/** Riadok je akordový, ak sú v ňom prevažne akordy a nie je to bežná veta. */
+export const jeAkordovy = (slova) => podielAkordov(slova) >= 0.6;
+
+const median = (v) => v.length ? [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] : 0;
+
+function poloha(x, znaky, sirka) {
+  if (!znaky.length) return Math.max(0, Math.round(x / sirka));
+  const prvy = znaky[0], posl = znaky.at(-1);
+  if (x <= prvy.x0) return 0;
+  if (x >= posl.x1) return posl.i + 1 + Math.round((x - posl.x1) / sirka);
+  // písmeno, ktorého ľavý okraj je k akordu najbližšie
+  let naj = prvy; for (const z of znaky) if (Math.abs(z.x0 - x) < Math.abs(naj.x0 - x)) naj = z;
+  return naj.i;
+}
+
+/** Riadky z čítania ({ slova: [{ text, x0, x1, y0, y1, istota, znaky }] }) zloží do skladby. */
+export function zlozSkladbu(riadky) {
+  const vsetky = riadky.filter((r) => r.slova.some((s) => !jeSmeti(s.text)));
+  const sirka = median(vsetky.flatMap((r) => r.slova.filter((s) => s.text.length > 1).map((s) => (s.x1 - s.x0) / s.text.length))) || 12;
+  const vyska = median(vsetky.map((r) => median(r.slova.map((s) => s.y1 - s.y0)))) || 20;
+  const akordove = new Set(vsetky.filter((r) => jeAkordovy(r.slova)));
+  const texty = [...akordove].flatMap((r) => r.slova.map((s) => opravAkord(s.text))), zapis = odhadniZapis(texty.filter((t) => citajAkord(t, "sk") || citajAkord(t, "en")));
+  const lavy = Math.min(...vsetky.flatMap((r) => r.slova.map((s) => s.x0))), von = [];
+  const spod = (r) => Math.max(...r.slova.map((s) => s.y1)), vrch = (r) => Math.min(...r.slova.map((s) => s.y0));
+  const naAkordy = (r, znaky) => r.slova.filter((s) => !jeSmeti(s.text)).map((s) => { const t = opravAkord(s.text), a = citajAkord(t, zapis); return { poz: poloha(s.x0 - (znaky.length ? 0 : lavy), znaky, sirka), text: a ? t : s.text, a, neiste: !a || s.istota < 60 }; });
+  for (let i = 0; i < vsetky.length; i++) {
+    const r = vsetky[i], pred = vsetky[i - 1];
+    if (pred && pred.stlpec === r.stlpec && vrch(r) - spod(pred) > vyska * 1.3 || pred && pred.stlpec !== r.stlpec) von.push({ text: "", akordy: [] });
+    if (!akordove.has(r)) { von.push({ text: r.slova.map((s) => s.text).join(" "), akordy: [] }); continue; }
+    const dalsi = vsetky[i + 1];
+    if (dalsi && !akordove.has(dalsi) && dalsi.stlpec === r.stlpec && vrch(dalsi) - spod(r) < vyska * 1.3) {
+      let text = ""; const znaky = [];
+      for (const s of dalsi.slova) { if (text) text += " "; for (const z of s.znaky) { znaky.push({ x0: z.x0, x1: z.x1, i: text.length }); text += z.text; } }
+      von.push({ text, akordy: naAkordy(r, znaky) }); i++;
+    } else von.push({ text: "", akordy: naAkordy(r, []) });
+  }
+  // dva akordy nesmú stáť na tom istom mieste
+  for (const r of von) for (let j = 1; j < r.akordy.length; j++) if (r.akordy[j].poz <= r.akordy[j - 1].poz) r.akordy[j].poz = r.akordy[j - 1].poz + 1;
+  return { zapis, riadky: von };
+}

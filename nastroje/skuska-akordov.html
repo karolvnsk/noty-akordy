@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Skúška čítania akordov</title><body>
+<script type="module">
+// Vyrobí vlastné skúšobné strany s akordmi, prečíta ich a porovná s predlohou.
+import { precitajAkordy } from "/citaj-akordy.js"; import { citajAkord, vypisAkord } from "/akordy.js";
+const P1 = [["", "Ranná pieseň"], null, ["C.0 G.8 Ami.18 F.27", "1. Keď svitá ráno nad horou zelenou,"], ["C.0 G.10 C.22", "vietor sa hrá s lúčnou trávou."], ["Dmi.3 G7.15 C.25 Ami.31", "Spievaj mi, vtáčik, o ceste domov,"], ["F.0 G.13 C.24", "nech ma tá pieseň vždy sprevádza."], null, ["", "Refrén:"], ["F.0 C/E.12 Dmi7.21", "Ideme spolu, ideme ďalej,"], ["G.4 Gsus4.14 G.24", "slnko nám svieti do tváre."], ["B.0 F.9 H7.17 Emi.26", "Hviezdy sú blízko a my ich ľúbime."], ["Es.0 B.12 Fismi.20", "Každý deň je novým začiatkom."]];
+const P2 = [["", "Cesta"], null, ["E.0 A.9 F#m.17 B7.26", "Kde sa tá cesta stráca v diaľke"], ["C#m.0 A.8 E.16 B.24", "tam na mňa čaká starý dom."], ["Gmaj7.0 D/F#.14 Bm.24", "Otvorím dvere, pozriem dnu"], ["A.0 E.18", "a potom zaspím pod stromom."]];
+function strana(p, { font = "Georgia", v = 34, sirka = 1500, tucne = true, uhol = 0, tien = 0, sum = 0, kvalita = .9, rozmaz = 0, posunY = .95, stlpce = false }) {
+  const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = sirka; c.height = Math.round(sirka * 1.35); x.fillStyle = "#f6f2e8"; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2); x.rotate(uhol * Math.PI / 180); x.translate(-c.width / 2, -c.height / 2); x.fillStyle = "#1a1a1a"; if (rozmaz) x.filter = `blur(${rozmaz}px)`;
+  for (const X of stlpce ? [60, sirka / 2 + 60] : [120]) { let y = 140; for (const r of p) { if (!r) { y += v * 1.4; continue; }
+    if (r[0]) { x.font = `${tucne ? "bold " : ""}${v}px ${font}`; let volne = 0; for (const a of r[0].split(" ")) { const [m, i] = a.split("."); x.font = `${v}px ${font}`; const px = X + x.measureText(r[1].slice(0, +i)).width; x.font = `${tucne ? "bold " : ""}${v}px ${font}`; x.fillText(m, Math.max(px, volne), y); volne = Math.max(px, volne) + x.measureText(m + " ").width; } y += v * 1.15; }
+    x.font = `${v}px ${font}`; x.fillText(r[1], X, y); y += v * 1.6; } }
+  x.setTransform(1, 0, 0, 1, 0, 0); x.filter = "none";
+  if (tien) { const g = x.createLinearGradient(0, 0, c.width, c.height); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${tien})`); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height); }
+  if (sum) { const d = x.getImageData(0, 0, c.width, c.height); for (let i = 0; i < d.data.length; i += 4) { const n = (Math.random() - .5) * sum; d.data[i] += n; d.data[i + 1] += n; d.data[i + 2] += n; } x.putImageData(d, 0, 0); }
+  return new Promise((r) => c.toBlob(r, "image/jpeg", kvalita));
+}
+const SK = { cista: [P1, {}], bezpatkove: [P1, { font: "Arial" }], times: [P1, { font: "Times New Roman", tucne: false }], strojom: [P1, { font: "Courier New", v: 32 }], sikma: [P1, { font: "Arial", uhol: 3 }], tien: [P1, { tien: .6, sum: 40, uhol: -1.5 }], mala: [P1, { sirka: 800, v: 18, font: "Arial" }], rozmazana: [P1, { rozmaz: 1.6, sum: 30, kvalita: .6 }], anglicka: [P2, { font: "Arial" }], dvastlpce: [P2, { sirka: 2000, v: 32, stlpce: true, font: "Arial" }] };
+window.skus = async (meno) => {
+  const [p, o] = SK[meno], b = await strana(p, o), t0 = performance.now(), v = await precitajAkordy([b]); window.posledna = v; window.obrazok = b;
+  const z = p === P2 ? "en" : "sk", chce = [...Array(o.stlpce ? 2 : 1)].flatMap(() => p.filter((r) => r && r[0])), ma = v.riadky.filter((r) => r.akordy.length);
+  let spravne = 0, poloha = 0, spolu = 0; const zle = [];
+  chce.forEach((r, i) => { const m = ma[i]; r[0].split(" ").forEach((a, j) => { spolu++; const [n, k] = a.split("."), x = m?.akordy[j], ok = x?.a && vypisAkord(x.a, z) === vypisAkord(citajAkord(n, z), z); if (ok) spravne++; else zle.push(`${n}→${x?.text ?? "–"}`); if (x && Math.abs(x.poz - k) <= 1) poloha++; else zle.push(`${n}@${k}→${x?.poz}`); }); });
+  const txt = v.riadky.filter((r) => r.text).map((r) => r.text), pred = [...Array(o.stlpce ? 2 : 1)].flatMap(() => p.filter(Boolean).map((r) => r[1]));
+  return { meno, s: +((performance.now() - t0) / 1000).toFixed(1), akordy: `${spravne}/${spolu}`, poloha: `${poloha}/${spolu}`, riadkov: `${ma.length}/${chce.length}`, zapis: v.zapis, zle, textZle: txt.filter((t) => !pred.includes(t)) };
+};
+window.mena = Object.keys(SK); document.title = "pripravené";
+</script>

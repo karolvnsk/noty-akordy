@@ -1,0 +1,7 @@
+// Nakreslí ikonu aplikácie (biele noty na modrej) bez ďalších knižníc.
+import { deflateSync, crc32 } from "node:zlib"; import { writeFileSync } from "node:fs";
+const vnutri = (x, y) => { const e = (cx, cy) => { const a = -0.35, dx = x - cx, dy = y - cy, u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a); return (u / 0.105) ** 2 + (v / 0.075) ** 2 <= 1; };
+  const h = 0.27 - (x - 0.4) * 0.18; return e(0.31, 0.7) || e(0.62, 0.64) || (x > 0.375 && x < 0.41 && y > h && y < 0.69) || (x > 0.685 && x < 0.72 && y > h && y < 0.63) || (x > 0.375 && x < 0.72 && y > h && y < h + 0.1); };
+for (const n of [180, 512]) { const d = Buffer.alloc((n * 3 + 1) * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let k = 0; for (const a of [.17, .5, .83]) for (const b of [.17, .5, .83]) if (vnutri((x + a) / n, (y + b) / n)) k++; [11, 79, 168].forEach((c, i) => d[y * (n * 3 + 1) + 1 + x * 3 + i] = c + (255 - c) * k / 9); }
+  const kus = (t, b) => { const q = Buffer.concat([Buffer.from(t), b]), l = Buffer.alloc(4), c = Buffer.alloc(4); l.writeUInt32BE(b.length); c.writeUInt32BE(crc32(q)); return Buffer.concat([l, q, c]); }, i = Buffer.alloc(13); i.writeUInt32BE(n, 0); i.writeUInt32BE(n, 4); i.set([8, 2, 0, 0, 0], 8);
+  writeFileSync(new URL(`../web/ikona-${n}.png`, import.meta.url), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), kus("IHDR", i), kus("IDAT", deflateSync(d)), kus("IEND", Buffer.alloc(0))])); }

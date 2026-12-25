@@ -1,1 +1,1 @@
-{"name":"noty-akordy-citacka","private":true,"version":"0.0.1","license":"AGPL-3.0-only","type":"module","dependencies":{"homr-web":"0.6.3"}}
+{"name":"noty-akordy-citacka","private":true,"version":"0.0.1","license":"AGPL-3.0-only","type":"module","dependencies":{"@tesseract.js-data/eng":"^1.0.0","@tesseract.js-data/slk":"^1.0.0","homr-web":"0.6.3","tesseract.js":"^7.0.0"}}

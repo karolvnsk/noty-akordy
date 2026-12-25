@@ -1,8 +1,11 @@
-# Čítačka nôt
+# Noty a akordy
 
-Prečíta noty z fotky priamo v prehliadači a vráti MusicXML. Nič neposiela na server.
+Webová aplikácia pre telefón: odfotíš skladbu, prečíta sa priamo v prehliadači, opravíš ju, transponuješ a uložíš PDF. Nič neposiela na server.
 
-Stojí na [homr](https://github.com/liebharc/homr) a [homr-web](https://github.com/jymen/homr-web), preto má licenciu **AGPL-3.0** (súbor LICENSE).
+- **Akordy:** čítanie cez Tesseract.js, slovenský (H, B) aj anglický zápis, transpozícia, opravy, uložené skladby, PDF.
+- **Noty:** zatiaľ skúška čítania, vracia MusicXML.
+
+Čítanie nôt stojí na [homr](https://github.com/liebharc/homr) a [homr-web](https://github.com/jymen/homr-web), preto má celá aplikácia licenciu **AGPL-3.0** (súbor LICENSE).
 
 ## Čím sa líši od homr-web
 - Každý model beží vo vlastnom workeri, ktorý sa po práci ukončí. V pamäti je vždy len jeden.
@@ -15,6 +18,9 @@ Stojí na [homr](https://github.com/liebharc/homr) a [homr-web](https://github.c
 - `npm ci --ignore-scripts` stiahne knižnice
 - `node nastroje/priprav-kniznice.mjs` pripraví `web/lib`
 - `node nastroje/server.mjs` spustí stránku na http://localhost:8123
+- `node --test testy/` skontroluje transpozíciu a zápis akordov
+- `node nastroje/server-skusky.mjs` a stránka `/nastroje/skuska-akordov.html` skúšajú čítanie akordov
+- `node nastroje/skuska-aplikacie.mjs <priečinok>` prejde celú aplikáciu v Chrome
 - `node nastroje/meranie/meraj.mjs <priečinok> lahka <obrázok>` zmeria pamäť
 
 Na hosting patrí priečinok `web`.
@@ -23,6 +29,8 @@ Na hosting patrí priečinok `web`.
 | Dielo | Licencia |
 |---|---|
 | homr (modely), homr-web | AGPL-3.0 |
+| Tesseract.js a jadro | Apache-2.0 |
+| slovenské dáta pre Tesseract | MIT (balík @tesseract.js-data/slk) |
 | ONNX Runtime Web | MIT |
 | OpenCV.js (@techstark/opencv-js) | Apache-2.0 |
 | delaunator | ISC |
