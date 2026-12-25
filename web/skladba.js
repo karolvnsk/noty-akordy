@@ -37,26 +37,31 @@ function poloha(x, znaky, sirka) {
 
 /** Riadky z čítania ({ slova: [{ text, x0, x1, y0, y1, istota, znaky }] }) zloží do skladby. */
 export function zlozSkladbu(riadky) {
-  const vsetky = riadky.filter((r) => r.slova.some((s) => !jeSmeti(s.text)));
+  const vsetky = riadky.filter((r) => r.rukou?.length || r.slova.some((s) => !jeSmeti(s.text)));
   const sirka = median(vsetky.flatMap((r) => r.slova.filter((s) => s.text.length > 1).map((s) => (s.x1 - s.x0) / s.text.length))) || 12;
   const vyska = median(vsetky.map((r) => median(r.slova.map((s) => s.y1 - s.y0)))) || 20;
   const akordove = new Set(vsetky.filter((r) => jeAkordovy(r.slova)));
   const texty = [...akordove].flatMap((r) => r.slova.map((s) => opravAkord(s.text))), zapis = odhadniZapis(texty.filter((t) => citajAkord(t, "sk") || citajAkord(t, "en")));
-  const lavy = Math.min(...vsetky.flatMap((r) => r.slova.map((s) => s.x0))), von = [];
-  const spod = (r) => Math.max(...r.slova.map((s) => s.y1)), vrch = (r) => Math.min(...r.slova.map((s) => s.y0));
+  const lavy = Math.min(...vsetky.flatMap((r) => [...r.slova, ...(r.rukou ?? [])].map((s) => s.x0))), von = [];
+  const okraje = (r) => r.slova.length ? r.slova : r.rukou, spod = (r) => Math.max(...okraje(r).map((s) => s.y1)), vrch = (r) => Math.min(...okraje(r).map((s) => s.y0));
+  // akordy písané rukou: aký je to akord, sa určí neskôr podľa tvaru
+  const naPismeno = (poz, znaky, text) => { while (poz > 0 && poz < text.length && /[,.;:!?]/.test(text[poz])) poz--; return poz; };
+  const perom = (r, znaky, text = "") => (r.rukou ?? []).map((k) => ({ poz: naPismeno(poloha(k.x0 + (znaky.length ? (k.x1 - k.x0) * 0.3 : -lavy), znaky, sirka), znaky, text), text: "?", a: null, neiste: true, tvar: k.tvar, tip: k.tip, nahlad: k.nahlad }));
+  const pismena = (r) => { let text = ""; const znaky = []; for (const s of r.slova) { if (text) text += " "; for (const z of s.znaky) { znaky.push({ x0: z.x0, x1: z.x1, i: text.length }); text += z.text; } } return { text, znaky }; };
   const naAkordy = (r, znaky) => r.slova.filter((s) => !jeSmeti(s.text)).map((s) => { const t = opravAkord(s.text), a = citajAkord(t, zapis); return { poz: poloha(s.x0 - (znaky.length ? 0 : lavy), znaky, sirka), text: a ? t : s.text, a, neiste: !a || s.istota < 60 }; });
+  // Pri akordoch písaných rukou býva medzi riadkami viac miesta. Prázdny riadok patrí len tam, kde je medzera výrazne väčšia než zvyčajne.
+  const medzery = vsetky.slice(1).map((r, i) => vrch(r) - spod(vsetky[i])).filter((m) => m > 0), hranica = Math.max(vyska * 1.3, vsetky.some((r) => r.rukou?.length) ? median(medzery) * 1.5 : 0);
   for (let i = 0; i < vsetky.length; i++) {
     const r = vsetky[i], pred = vsetky[i - 1];
-    if (pred && pred.stlpec === r.stlpec && vrch(r) - spod(pred) > vyska * 1.3 || pred && pred.stlpec !== r.stlpec) von.push({ text: "", akordy: [] });
-    if (!akordove.has(r)) { von.push({ text: r.slova.map((s) => s.text).join(" "), akordy: [] }); continue; }
+    if (pred && pred.stlpec === r.stlpec && vrch(r) - spod(pred) > hranica || pred && pred.stlpec !== r.stlpec) von.push({ text: "", akordy: [] });
+    if (!akordove.has(r)) { const p = pismena(r); von.push({ text: p.text || r.slova.map((s) => s.text).join(" "), akordy: perom(r, p.znaky, p.text) }); continue; }
     const dalsi = vsetky[i + 1];
     if (dalsi && !akordove.has(dalsi) && dalsi.stlpec === r.stlpec && vrch(dalsi) - spod(r) < vyska * 1.6) {
-      let text = ""; const znaky = [];
-      for (const s of dalsi.slova) { if (text) text += " "; for (const z of s.znaky) { znaky.push({ x0: z.x0, x1: z.x1, i: text.length }); text += z.text; } }
-      von.push({ text, akordy: naAkordy(r, znaky) }); i++;
-    } else von.push({ text: "", akordy: naAkordy(r, []) });
+      const { text, znaky } = pismena(dalsi); von.push({ text, akordy: [...naAkordy(r, znaky), ...perom(dalsi, znaky, text)].sort((x, y) => x.poz - y.poz) }); i++;
+    } else von.push({ text: "", akordy: [...naAkordy(r, []), ...perom(r, [])].sort((x, y) => x.poz - y.poz) });
   }
   // dva akordy nesmú stáť na tom istom mieste
+  for (const r of von) r.akordy.sort((x, y) => x.poz - y.poz);
   for (const r of von) for (let j = 1; j < r.akordy.length; j++) if (r.akordy[j].poz <= r.akordy[j - 1].poz) r.akordy[j].poz = r.akordy[j - 1].poz + 1;
   return { zapis, riadky: von };
 }

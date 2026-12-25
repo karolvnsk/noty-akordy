@@ -1,7 +1,8 @@
-import { citajAkord, posunAkord, posunKvint, vypisAkord } from "./akordy.js";
+import { citajAkord, odhadniZapis, posunAkord, posunKvint, vypisAkord } from "./akordy.js";
 import { precitajAkordy } from "./citaj-akordy.js";
 import { zmensi } from "./obraz.js";
 import { opravAkord } from "./skladba.js";
+import { PRAH, najblizsi, nauc, skupiny } from "./ruka.js";
 import { slova } from "./rozlozenie.js";
 import { vytvorPdf } from "./pdf.js";
 import * as sklad from "./sklad.js";
@@ -13,17 +14,17 @@ let skladba = null, bezi = false, adresy = [];
 
 // ---------- obrazovky ----------
 function obrazovka(meno, titul) {
-  for (const o of ["uvod", "strany", "citanie", "skladba", "noty"]) $("o-" + o).hidden = o !== meno;
+  for (const o of ["uvod", "strany", "citanie", "pismo", "skladba", "noty"]) $("o-" + o).hidden = o !== meno;
   $("spat").hidden = meno === "uvod" || meno === "citanie"; $("titul").textContent = titul; document.body.classList.toggle("siroke", meno === "skladba"); scrollTo(0, 0);
 }
 function hlas(t, zle = false) { $("hlasenie").hidden = !t; $("hlasenie").textContent = t; $("hlasenie").classList.toggle("zle", zle); }
 async function uvod() {
   await ulozTeraz(); skladba = null; obrazovka("uvod", "Noty a akordy");
   let s = []; try { s = await sklad.zoznam(); } catch { hlas("Úložisko telefónu nie je dostupné, skladby sa neuložia. V súkromnom okne Safari to nefunguje.", true); }
-  $("prazdne").hidden = s.length > 0; $("zaloha").disabled = !s.length;
+  $("prazdne").hidden = s.length > 0; $("zaloha").disabled = !s.length; sklad.pismo().then((v) => { $("zabudni").hidden = !v.length; }).catch(() => {});
   $("zoznam").replaceChildren(...s.map((x) => { const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"); b.textContent = x.nazov || "Bez názvu"; m.textContent = new Date(x.zmenene).toLocaleString("sk-SK", { dateStyle: "medium", timeStyle: "short" }); b.append(m); b.onclick = () => otvor(x.id); li.append(b); return li; }));
 }
-$("spat").onclick = () => { hlas(""); zrusVyber?.(); uvod(); };
+$("spat").onclick = () => { hlas(""); zrusVyber?.(); zrusPismo?.(); uvod(); };
 
 // ---------- čítanie ----------
 async function sleduj(druh, praca) {
@@ -58,6 +59,39 @@ function vyberStrany(pdf, meno, jedna) {
     $("s-citaj").onclick = () => hotovo([...vybrane].sort((a, b) => a - b));
   });
 }
+// ---------- akordy písané rukou ----------
+let zrusPismo = null;
+async function urciRukopis(s) {
+  const znaky = s.riadky.flatMap((r) => r.akordy).filter((a) => a.tvar); if (!znaky.length) return true;
+  const vzory = await sklad.pismo().catch(() => []), nezname = [];
+  for (const k of znaky) { const n = najblizsi(k.tvar, vzory); if (n && n.r < PRAH) { k.text = n.text; k.neiste = n.r > 0.1; } else nezname.push(k); }
+  if (nezname.length) {
+    const sk = skupiny(nezname), odp = await spytajSa(sk); if (!odp) return false;
+    sk.forEach((q, i) => { for (const k of q) { k.text = odp[i]; k.neiste = false; } if (odp[i]) nauc(vzory, odp[i], q.map((k) => k.tvar)); });
+    await sklad.ulozPismo(vzory).catch(() => hlas("Písmo sa nepodarilo zapamätať.", true));
+  }
+  for (const r of s.riadky) r.akordy = r.akordy.filter((a) => a.text);
+  const texty = s.riadky.flatMap((r) => r.akordy).map((a) => a.text); s.zapis = odhadniZapis(texty.map((t) => t[0].toUpperCase() + t.slice(1)));
+  for (const r of s.riadky) for (const a of r.akordy) { a.a = citajAkord(a.text, s.zapis); if (!a.a) a.neiste = true; delete a.nahlad; delete a.tip; }
+  return true;
+}
+function spytajSa(sk) {
+  obrazovka("pismo", "Tvoje písmo");
+  return new Promise((ok) => {
+    const riadky = sk.map((q) => {
+      const d = document.createElement("div"), ob = document.createElement("span"), v = document.createElement("input"), o = document.createElement("output"); d.className = "pz"; ob.className = "ob";
+      ob.append(...q.slice(0, 2).map((k) => Object.assign(new Image(), { src: k.nahlad, alt: "" }))); Object.assign(v, { autocapitalize: "none", autocomplete: "off", spellcheck: false, placeholder: "akord" }); v.setAttribute("autocorrect", "off"); v.setAttribute("aria-label", "Čo znamená tento znak"); v.enterKeyHint = "next";
+      const pocty = new Map(); for (const k of q) if (k.tip) pocty.set(k.tip, (pocty.get(k.tip) ?? 0) + 1); const naj = [...pocty].sort((a, b) => b[1] - a[1])[0]; if (naj && naj[1] >= q.length * 0.6) v.value = naj[0];
+      const stav = () => { const t = v.value.trim(), a = t && citajAkord(opravAkord(t), "sk"); o.textContent = !t ? "doplň" : a ? vypisAkord(a, "sk") : "nerozumiem"; o.classList.toggle("zle", !a); return !t || !!a; }; v.oninput = stav; stav();
+      const m = document.createElement("small"); m.textContent = q.length === 1 ? "1-krát na strane" : `${q.length}-krát na strane`; d.append(ob, v, o, m); return { d, v, stav };
+    });
+    $("p-skupiny").replaceChildren(...riadky.map((r) => r.d)); const koniec = (h) => { zrusPismo = null; $("p-skupiny").replaceChildren(); ok(h); }; zrusPismo = () => koniec(null);
+    let upozornene = false; $("p-prazdne").hidden = true;
+    $("p-form").onsubmit = (e) => { e.preventDefault(); const zle = riadky.find((r) => !r.stav()); if (zle) return zle.v.focus(); const prazdne = riadky.filter((r) => !r.v.value.trim()); if (prazdne.length && !upozornene) { upozornene = true; $("p-prazdne").hidden = false; return prazdne[0].v.focus(); } koniec(riadky.map((r) => opravAkord(r.v.value.trim()))); };
+  });
+}
+$("zabudni").onclick = async () => { await sklad.ulozPismo([]); $("zabudni").hidden = true; hlas("Naučené písmo je zabudnuté. Pri ďalšej skladbe sa opýtam znova."); };
+
 const zavriPdf = (strany) => new Set(strany.map((s) => s.pdf).filter(Boolean)).forEach((p) => p.loadingTask.destroy());
 
 $("f-akordy").onchange = async (e) => {
@@ -73,6 +107,7 @@ $("f-akordy").onchange = async (e) => {
       return { id: crypto.randomUUID(), druh: "akordy", nazov: nadpis || "Nová skladba", zapis: v.zapis, zobrazenie: localStorage.getItem(ZOBRAZENIE) ?? "sk", posun: 0, riadky: v.riadky, fotky, zmenene: Date.now() };
     });
     if (!nova.riadky.length) { await uvod(); return hlas("Na fotke som nenašiel text. Skús ju odfotiť rovno, zblízka a pri dobrom svetle.", true); }
+    if (!(await urciRukopis(nova))) return uvod();
     skladba = nova; ukazSkladbu(); zmena(); navigator.storage?.persist?.().catch(() => {});
     if (!nova.riadky.some((r) => r.akordy.length)) hlas("Prečítal som text, ale nenašiel som akordy. Pridaj ich ťuknutím na slabiku.", true);
   } catch (x) { console.warn(x); skladba = null; await uvod(); hlas(`Čítanie sa nepodarilo: ${x?.message ?? x}`, true); } finally { zavriPdf(strany ?? []); }
@@ -143,11 +178,11 @@ $("d-akord").querySelector("form").onsubmit = (e) => {
   const v = $("da-vstup").value.trim(), r = skladba.riadky[ciel.ri], stary = r.akordy[ciel.ai];
   if (!v) { if (stary) r.akordy.splice(ciel.ai, 1); }
   else if (!(stary && v === nazovAkordu(stary, kvinty()) && stary.a)) {
-    const c = v[0].toUpperCase() + v.slice(1), a = citajAkord(c, skladba.zobrazenie) ?? citajAkord(opravAkord(c), skladba.zobrazenie);
+    const c = v, a = citajAkord(c, skladba.zobrazenie) ?? citajAkord(opravAkord(c), skladba.zobrazenie);
     if (!a) { e.preventDefault(); $("da-chyba").textContent = "Toto nie je akord. Skús napríklad C, Ami, G7 alebo D/Fis."; return; }
     // skladba je uložená v pôvodnej tónine, zadaný akord sa preto posunie späť
     const p = posunAkord(a, -kvinty()), novy = { a: p, text: vypisAkord(p, skladba.zapis), neiste: false, rucne: true };
-    if (stary) Object.assign(stary, novy); else { r.akordy.push({ ...novy, poz: ciel.poz }); r.akordy.sort((x, y) => x.poz - y.poz); }
+    if (stary) { if (stary.tvar && !skladba.posun) sklad.pismo().then((z) => sklad.ulozPismo(nauc(z, v, [stary.tvar]))).catch(() => {}); Object.assign(stary, novy); } else { r.akordy.push({ ...novy, poz: ciel.poz }); r.akordy.sort((x, y) => x.poz - y.poz); }
   } else stary.neiste = false;
   vykresli(); zmena();
 };

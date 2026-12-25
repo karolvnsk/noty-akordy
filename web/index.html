@@ -12,12 +12,15 @@
   <label class="velke druhe"><input type="file" id="f-noty" accept="image/*,.pdf,application/pdf"><span><b>NOTY</b><small>Fotka alebo PDF, zatiaľ len skúška čítania</small></span></label>
   <h2>Uložené skladby</h2><ul id="zoznam"></ul><p id="prazdne">Zatiaľ tu nič nie je. Prečítaná skladba sa uloží sama.</p>
   <div class="dvojica"><button id="zaloha" class="vedl">Zálohovať</button><label class="tl vedl"><input type="file" id="f-obnova" accept=".json,application/json"><span>Obnoviť zálohu</span></label></div>
+  <button id="zabudni" class="zmazat" hidden>Zabudnúť naučené písmo</button>
   <p><small>Fotky a skladby ostávajú v telefóne. Prvé čítanie akordov stiahne asi 6 MB, prvé čítanie nôt asi 180 MB. <a href="https://github.com/karolvnsk/noty-akordy">Zdrojový kód</a> má licenciu AGPL-3.0. Používa <a href="https://github.com/liebharc/homr">homr</a>, <a href="https://github.com/jymen/homr-web">homr-web</a>, Tesseract.js a PDF.js (Apache 2.0), ONNX Runtime (MIT) a OpenCV.js (Apache 2.0).</small></p>
 </main>
 
 <main id="o-strany" hidden><p id="s-rada"></p><div id="s-lista" class="dvojica"><button id="s-vsetky" class="vedl">Vybrať všetky</button><button id="s-citaj">Prečítať</button></div><div id="s-nahlady"></div></main>
 
 <main id="o-citanie" hidden><p id="stav" role="status"></p><progress></progress><p>Nechaj aplikáciu otvorenú, kým neskončí.</p><img id="nahlad" alt="Vybraná fotka"></main>
+
+<main id="o-pismo" hidden><p>Tieto akordy sú písané rukou a ešte ich nepoznám. Napíš, čo znamenajú. Nabudúce ich spoznám sama.</p><p><small>Malé písmeno je mol: <b>e</b> = Emi, <b>f#</b> = Fismi. Ak to nie je akord, nechaj políčko prázdne.</small></p><form id="p-form"><div id="p-skupiny"></div><p id="p-prazdne" role="alert" hidden>Niektoré políčka sú prázdne. Doplň ich, alebo ťukni na Hotovo ešte raz a tieto znaky vynechám.</p><button type="submit">Hotovo</button></form></main>
 
 <main id="o-skladba" hidden>
   <div id="fotky" tabindex="0" aria-label="Pôvodná fotka, ťuknutím sa zväčší"></div>

@@ -37,3 +37,7 @@ Na hosting patrí priečinok `web`.
 | OpenCV.js (@techstark/opencv-js) | Apache-2.0 |
 | delaunator | ISC |
 | robust-predicates | Unlicense |
+## Akordy písané rukou
+Tlačený text a akordy dopísané farebným perom (modrým, červeným) sa oddelia podľa farby (`web/obraz.js`). Rovnaké tvary sa zoskupia a používateľ raz napíše, čo znamenajú (`web/ruka.js`). Ukážky písma ostávajú v telefóne a v zálohe. Čierne pero alebo ceruzka na čiernej tlači sa takto oddeliť nedajú.
+
+Skúška: `node nastroje/skuska-rukopisu.mjs <výstupy> <pravda.json>`
