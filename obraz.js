@@ -20,27 +20,69 @@ function siva(platno) {
   return g;
 }
 
-// Papier má byť všade rovnako biely: jas sa delí jasom okolia, čím zmizne tieň ruky či ohyb strany.
+// Papier má byť všade rovnako biely: každá farba sa delí farbou okolia, čím zmizne tieň ruky či ohyb strany.
+// Vráti aj odchýlky farby (modrosť a červenosť), podľa ktorých sa dá oddeliť pero od tlače.
 function vyrovnajTiene(platno) {
-  const w = platno.width, h = platno.height, g = siva(platno), S = 24, bw = Math.ceil(w / S), bh = Math.ceil(h / S), papier = new Float32Array(bw * bh);
-  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-    const v = []; for (let j = y * S; j < Math.min(h, (y + 1) * S); j += 2) for (let i = x * S; i < Math.min(w, (x + 1) * S); i += 2) v.push(g[j * w + i]);
-    v.sort((a, b) => a - b); papier[y * bw + x] = v[Math.floor(v.length * 0.85)];
-  }
-  // najsvetlejšie okolie, aby hrubé písmo nevyzeralo ako tieň, potom vyhladenie
+  const w = platno.width, h = platno.height, S = 24, bw = Math.ceil(w / S), bh = Math.ceil(h / S), c = platno.getContext("2d"), d = c.getImageData(0, 0, w, h), o = d.data;
   const okolie = (zdroj, f) => { const von = new Float32Array(bw * bh); for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const v = []; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (y + j >= 0 && y + j < bh && x + i >= 0 && x + i < bw) v.push(zdroj[(y + j) * bw + x + i]); von[y * bw + x] = f(v); } return von; };
-  const p = okolie(okolie(papier, (v) => Math.max(...v)), (v) => v.reduce((a, b) => a + b) / v.length);
-  const c = platno.getContext("2d"), d = c.createImageData(w, h);
+  const papier = [0, 1, 2].map((k) => { const p = new Float32Array(bw * bh);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const v = []; for (let j = y * S; j < Math.min(h, (y + 1) * S); j += 2) for (let i = x * S; i < Math.min(w, (x + 1) * S); i += 2) v.push(o[(j * w + i) * 4 + k]); v.sort((a, b) => a - b); p[y * bw + x] = v[Math.floor(v.length * 0.85)]; }
+    return okolie(okolie(p, (v) => Math.max(...v)), (v) => v.reduce((a, b) => a + b) / v.length); }); // najsvetlejšie okolie, aby hrubé písmo nevyzeralo ako tieň
+  const modra = new Int8Array(w * h), cervena = new Int8Array(w * h), orez = (v) => Math.max(-127, Math.min(127, v * 250));
   for (let y = 0; y < h; y++) {
     const fy = Math.max(0, Math.min(bh - 1, y / S - 0.5)), y0 = Math.floor(fy), y1 = Math.min(bh - 1, y0 + 1), ay = fy - y0;
     for (let x = 0; x < w; x++) {
-      const fx = Math.max(0, Math.min(bw - 1, x / S - 0.5)), x0 = Math.floor(fx), x1 = Math.min(bw - 1, x0 + 1), ax = fx - x0;
-      const poz = (p[y0 * bw + x0] * (1 - ax) + p[y0 * bw + x1] * ax) * (1 - ay) + (p[y1 * bw + x0] * (1 - ax) + p[y1 * bw + x1] * ax) * ay;
-      const v = Math.max(0, Math.min(255, (g[y * w + x] / Math.max(30, poz) - 0.25) / 0.65 * 255)), i = (y * w + x) * 4;
-      d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255;
+      const fx = Math.max(0, Math.min(bw - 1, x / S - 0.5)), x0 = Math.floor(fx), x1 = Math.min(bw - 1, x0 + 1), ax = fx - x0, n = y * w + x, i = n * 4;
+      const f = (k) => { const p = papier[k]; return o[i + k] / Math.max(30, (p[y0 * bw + x0] * (1 - ax) + p[y0 * bw + x1] * ax) * (1 - ay) + (p[y1 * bw + x0] * (1 - ax) + p[y1 * bw + x1] * ax) * ay); };
+      const r = f(0), g = f(1), b = f(2), v = Math.max(0, Math.min(255, (r * 0.3 + g * 0.59 + b * 0.11 - 0.25) / 0.65 * 255));
+      modra[n] = orez(b - (r + g) / 2); cervena[n] = orez(r - g); o[i] = o[i + 1] = o[i + 2] = v; o[i + 3] = 255;
     }
   }
-  c.putImageData(d, 0, 0);
+  c.putImageData(d, 0, 0); return { modra, cervena };
+}
+
+/** Súvislé tmavé tvary na plátne. „navstiv“ dostane každý bod tvaru. */
+export function tvary(platno, prah = 145) {
+  const w = platno.width, h = platno.height, d = platno.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data, cislo = new Int32Array(w * h), von = [], z = [];
+  for (let s = 0; s < cislo.length; s++) {
+    if (cislo[s] || d[s * 4] > prah) continue; const id = von.length + 1, k = { id, x0: w, y0: h, x1: 0, y1: 0, n: 0 }; z.push(s); cislo[s] = id;
+    while (z.length) { const q = z.pop(), x = q % w, y = (q - x) / w; k.n++; if (x < k.x0) k.x0 = x; if (x > k.x1) k.x1 = x; if (y < k.y0) k.y0 = y; if (y > k.y1) k.y1 = y;
+      for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) { const n = j * w + i; if (!cislo[n] && d[n * 4] <= prah) { cislo[n] = id; z.push(n); } } }
+    von.push(k);
+  }
+  return { cislo, zoznam: von };
+}
+
+const stred = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? 0;
+
+// Akordy dopísané farebným perom: tvary, ktorých farba sa líši od tlače a nestoja vnútri slova.
+// Z plátna sa vymažú a vrátia sa na samostatnom plátne, alebo null, ak na strane žiadne nie sú.
+function oddelPero(platno, { modra, cervena }) {
+  const w = platno.width, h = platno.height, { cislo, zoznam } = tvary(platno), m = new Float64Array(zoznam.length + 1), c = new Float64Array(zoznam.length + 1);
+  for (let i = 0; i < cislo.length; i++) if (cislo[i]) { m[cislo[i]] += modra[i]; c[cislo[i]] += cervena[i]; }
+  for (const k of zoznam) { k.m = m[k.id] / k.n / 250; k.c = c[k.id] / k.n / 250; k.v = k.y1 - k.y0 + 1; k.s = k.x1 - k.x0 + 1; }
+  const pismena = zoznam.filter((k) => k.v > h * 0.004 && k.v < h * 0.04 && k.s < w * 0.08 && k.n > 20), v = stred(pismena.map((k) => k.v)); if (pismena.length < 40) return null;
+  const sm = stred(pismena.map((k) => k.m)), sc = stred(pismena.map((k) => k.c));
+  // Znak vnútri slova má vedľa seba iné písmeno v tej istej výške. Akord dopísaný nad text stojí sám.
+  const vnutri = (k, q) => k.x0 >= q.x0 && k.x1 <= q.x1 && k.y0 >= q.y0 && k.y1 <= q.y1;
+  const vedla = (k, q) => q !== k && !vnutri(k, q) && !vnutri(q, k) && q.v > v * 0.5 && Math.min(q.y1, k.y1) - Math.max(q.y0, k.y0) > 0.6 * Math.min(q.v, k.v) && Math.max(q.x0 - k.x1, k.x0 - q.x1) < v * 0.45;
+  const vRade = [...pismena].sort((x, y) => x.y0 - y.y0), maxV = Math.max(...pismena.map((k) => k.v));
+  for (const [i, k] of vRade.entries()) { k.dm = k.m - sm; k.dc = k.c - sc; k.susedia = []; for (let j = i - 1; j >= 0 && vRade[j].y0 > k.y0 - maxV; j--) if (vedla(k, vRade[j])) k.susedia.push(vRade[j]); for (let j = i + 1; j < vRade.length && vRade[j].y0 < k.y1; j++) if (vedla(k, vRade[j])) k.susedia.push(vRade[j]); }
+  // Farba pera: priemerná odchýlka osamotených znakov od farby tlače
+  const vyrazne = pismena.filter((k) => !k.susedia.length && k.v > v * 0.6 && k.v < v * 4 && Math.hypot(k.dm, k.dc) > 0.025); if (vyrazne.length < 3) return null;
+  let um = stred(vyrazne.map((k) => k.dm)), uc = stred(vyrazne.map((k) => k.dc)); const dl = Math.hypot(um, uc); if (dl < 0.02) return null; um /= dl; uc /= dl;
+  const smer = (k) => (k.m - sm) * um + (k.c - sc) * uc;
+  for (const k of pismena) k.pero = k.v > v * 0.6 && k.v < v * 4 && smer(k) > (k.susedia.length ? 0.026 : 0.012);
+  for (const k of pismena) if (k.pero && k.susedia.some((q) => !q.pero && smer(q) < 0.012)) k.nie = true; for (const k of pismena) if (k.nie) k.pero = false;
+  const pero = pismena.filter((k) => k.pero); if (pero.length < 3) return null;
+  // časti toho istého znaku, ktoré sa ho nedotýkajú (zvislá čiara v D, bodka)
+  for (const k of zoznam) if (!k.pero && k.n > 4 && pero.some((q) => { const o = v * 0.2; return k.x0 >= q.x0 - o && k.x1 <= q.x1 + o && k.y0 >= q.y0 - (k.s < v * 0.35 ? v * 0.6 : o) && k.y1 <= q.y1 + o * 0.5; }) && (k.n < 20 || smer(k) > 0.004 || pero.some((q) => k.x0 >= q.x0 && k.x1 <= q.x1 + 1 && k.y0 >= q.y0 - 1 && k.y1 <= q.y1))) k.pero = true;
+  const je = new Uint8Array(zoznam.length + 1); for (const k of zoznam) if (k.pero) je[k.id] = 1;
+  const q = novePlatno(w, h), qc = q.getContext("2d", { willReadFrequently: true }), pc = platno.getContext("2d"), z = pc.getImageData(0, 0, w, h), n = qc.createImageData(w, h), R = Math.max(2, Math.round(v / 9)); n.data.fill(255);
+  for (const k of zoznam) if (k.pero) for (let y = Math.max(0, k.y0 - R); y <= Math.min(h - 1, k.y1 + R); y++) for (let x = Math.max(0, k.x0 - R); x <= Math.min(w - 1, k.x1 + R); x++) {
+    const i = y * w + x; if (cislo[i] && !je[cislo[i]]) continue; let blizko = je[cislo[i]]; for (let j = -R; j <= R && !blizko; j++) for (let l = -R; l <= R && !blizko; l++) if (y + j >= 0 && y + j < h && x + l >= 0 && x + l < w && je[cislo[(y + j) * w + x + l]]) blizko = 1;
+    if (blizko) for (let l = 0; l < 3; l++) { n.data[i * 4 + l] = z.data[i * 4 + l]; z.data[i * 4 + l] = 255; } }
+  pc.putImageData(z, 0, 0); qc.putImageData(n, 0, 0); return q;
 }
 
 // Uhol, pri ktorom sú riadky najostrejšie oddelené
@@ -54,6 +96,23 @@ function najdiUhol(platno) {
   return naj;
 }
 
+// Sklon riadkov v rôznej výške strany. Fotka zloženého alebo vyhnutého listu ho má hore iný ako dole.
+function sklony(platno) {
+  const { zoznam } = tvary(platno), w = platno.width, h = platno.height, p = zoznam.map((k) => ({ ...k, v: k.y1 - k.y0 + 1 })).filter((k) => k.v > h * 0.004 && k.v < h * 0.04 && k.x1 - k.x0 < w * 0.08 && k.n > 20); if (p.length < 40) return null;
+  const v = stred(p.map((k) => k.v)), q = p.filter((k) => k.v > v * 0.6 && k.v < v * 1.6).sort((x, y) => x.x0 - y.x0), pouzite = new Set(), riadky = [];
+  for (const z of q) { if (pouzite.has(z)) continue; const r = [z]; pouzite.add(z); let i = q.indexOf(z) + 1;
+    for (; i < q.length; i++) { const n = q[i], k = r.at(-1); if (n.x0 - k.x1 > v * 1.6) break; if (!pouzite.has(n) && n.x0 > k.x0 && Math.abs(n.y1 - k.y1) < v * 0.45 && n.x0 - k.x1 > -v * 0.3) { r.push(n); pouzite.add(n); } }
+    if (r.length >= 8) riadky.push(r); }
+  const body = riadky.map((r) => { const s = []; const o = Math.ceil(r.length / 2); for (let i = 0; i + o < r.length; i++) s.push((r[i + o].y1 - r[i].y1) / (r[i + o].x0 - r[i].x0)); return { y: stred(r.map((k) => k.y1)), s: stred(s), n: r.length }; }).filter((r) => Math.abs(r.s) < 0.12).sort((x, y) => x.y - y.y);
+  if (body.length < 3) return null;
+  return (y) => { let sv = 0, ss = 0; const O = h * 0.05; for (const b of body) { const g = b.n * Math.exp(-(((b.y - y) / O) ** 2) / 2) + 1e-6 / (1 + Math.abs(b.y - y)); sv += g; ss += g * b.s; } return ss / sv; };
+}
+function vyrovnajRiadky(platno, sklon) {
+  const w = platno.width, h = platno.height, c = platno.getContext("2d"), z = c.getImageData(0, 0, w, h), n = c.createImageData(w, h), a = z.data, b = n.data, cx = w / 2, t = Float32Array.from({ length: h }, (_, y) => sklon(y));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const sy = y + (x - cx) * t[y], y0 = Math.floor(sy), f = sy - y0, i = (y * w + x) * 4; let q = 255; if (y0 >= 0 && y0 + 1 < h) q = a[(y0 * w + x) * 4] * (1 - f) + a[((y0 + 1) * w + x) * 4] * f; b[i] = b[i + 1] = b[i + 2] = q; b[i + 3] = 255; }
+  c.putImageData(n, 0, 0);
+}
+
 // Biely pás v strede strany od hora až dole znamená dva stĺpce
 function stlpce(platno) {
   const w = platno.width, h = platno.height, g = siva(platno), atr = new Float32Array(w); let spolu = 0;
@@ -65,17 +124,20 @@ function stlpce(platno) {
   return Math.min(vlavo, spolu - vlavo) < spolu * 0.25 ? [[0, w]] : [[0, s], [s, w]];
 }
 
-/** Vráti pole pripravených plátien, jedno pre každý stĺpec strany. */
+/** Vráti pole { text, pero } pre každý stĺpec strany. „pero“ je plátno s farebnými poznámkami alebo null. */
 export async function pripravStranu(blob) {
   const o = await nacitajObrazok(blob), W = o.naturalWidth, H = o.naturalHeight;
   const k = Math.min(W < 1700 ? 1700 / W : W > 2400 ? 2400 / W : 1, 3400 / H, 3);
   let p = novePlatno(Math.round(W * k), Math.round(H * k)), c = p.getContext("2d", { willReadFrequently: true });
   c.fillStyle = "#fff"; c.fillRect(0, 0, p.width, p.height); c.imageSmoothingQuality = "high"; c.drawImage(o, 0, 0, p.width, p.height);
-  vyrovnajTiene(p);
+  let pero = oddelPero(p, vyrovnajTiene(p));
   const u = najdiUhol(p);
-  if (Math.abs(u) >= 0.2) { const r = novePlatno(p.width, p.height), rc = r.getContext("2d", { willReadFrequently: true }); rc.fillStyle = "#fff"; rc.fillRect(0, 0, r.width, r.height); rc.translate(r.width / 2, r.height / 2); rc.rotate(-u * Math.PI / 180); rc.drawImage(p, -p.width / 2, -p.height / 2); p.width = 0; p = r; }
-  const s = stlpce(p); if (s.length === 1) return [p];
-  const von = s.map(([a, b]) => { const q = novePlatno(b - a, p.height); q.getContext("2d", { willReadFrequently: true }).drawImage(p, -a, 0); return q; }); p.width = 0; return von;
+  const otoc = (z) => { const r = novePlatno(z.width, z.height), rc = r.getContext("2d", { willReadFrequently: true }); rc.fillStyle = "#fff"; rc.fillRect(0, 0, r.width, r.height); rc.translate(r.width / 2, r.height / 2); rc.rotate(-u * Math.PI / 180); rc.drawImage(z, -z.width / 2, -z.height / 2); rc.setTransform(1, 0, 0, 1, 0, 0); z.width = 0; return r; };
+  if (Math.abs(u) >= 0.2) { p = otoc(p); pero &&= otoc(pero); }
+  const sk = sklony(p); if (sk && Math.max(...[0.1, 0.3, 0.5, 0.7, 0.9].map((q) => Math.abs(sk(q * p.height)))) > 0.004) { vyrovnajRiadky(p, sk); if (pero) vyrovnajRiadky(pero, sk); }
+  const s = stlpce(p); if (s.length === 1) return [{ text: p, pero }];
+  const cast = (z, a, b) => { const q = novePlatno(b - a, z.height); q.getContext("2d", { willReadFrequently: true }).drawImage(z, -a, 0); return q; };
+  const von = s.map(([a, b]) => ({ text: cast(p, a, b), pero: pero && cast(pero, a, b) })); p.width = 0; if (pero) pero.width = 0; return von;
 }
 
 export function vyrez(platno, x, y, w, h, k = 1, okraj = 20) {
