@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skúška čítania nôt</title>
+<style>
+:root{color-scheme:light dark;font:17px/1.45 -apple-system,system-ui,sans-serif}
+body{margin:0 auto;max-width:34rem;padding:1.25rem 1rem 3rem}
+h1{font-size:1.5rem;margin:.2rem 0 .4rem} p{margin:.4rem 0 1rem}
+label.tl,button{display:block;box-sizing:border-box;width:100%;padding:.95rem;border:0;border-radius:.8rem;font:600 1.05rem/1.2 inherit;text-align:center;margin:.6rem 0;background:#0b63ce;color:#fff}
+button.vedl{background:#8884;color:inherit} input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input:focus-visible+span{outline:3px solid} label.vyp{opacity:.45;pointer-events:none}
+#stav{min-height:1.5rem;font-weight:600} img{max-width:100%;border-radius:.5rem} [hidden]{display:none!important}
+.box{border:1px solid #8886;border-radius:.8rem;padding:.8rem 1rem;margin:1rem 0} .zle{border-color:#d33} pre{white-space:pre-wrap;font-size:.8rem;margin:0} small{opacity:.75}
+</style></head><body>
+<h1>Skúška čítania nôt</h1>
+<p>Vyber fotku nôt a nechaj stránku otvorenú, kým neskončí. Fotka ostáva v telefóne.</p>
+<div id="pad" class="box zle" hidden></div>
+<label class="tl" id="vyber"><input type="file" id="subor" accept="image/*"><span>Vybrať alebo odfotiť noty</span></label>
+<p id="stav" role="status"></p>
+<div id="vysledok" class="box" hidden><pre id="sprava"></pre></div>
+<button id="kopiruj" hidden>Skopírovať výsledok</button>
+<img id="nahlad" alt="Vybraná fotka" hidden>
+<p><small>Prvé čítanie stiahne asi 180 MB, preto použi Wi-Fi. <a href="https://github.com/karolvnsk/noty-akordy">Zdrojový kód</a> je pod licenciou AGPL-3.0 a používa <a href="https://github.com/liebharc/homr">homr</a>, <a href="https://github.com/jymen/homr-web">homr-web</a>, ONNX Runtime (MIT) a OpenCV.js (Apache 2.0).</small></p>
+<script type="module">
+import { precitaj } from "./citacka.js";
+const $ = (id) => document.getElementById(id), KLUC = "noty.priebeh";
+let text = "", bezi = false;
+// Ak stránka pri čítaní spadla, po znovuotvorení povie, v ktorom kroku.
+const stare = JSON.parse(localStorage.getItem(KLUC) ?? "null");
+if (stare) { $("pad").hidden = false; $("pad").textContent = `Minulé čítanie sa nedokončilo. Posledný krok: ${stare.krok} (${stare.sekund} s). Pošli mi snímku tejto obrazovky.`; localStorage.removeItem(KLUC); }
+$("subor").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || bezi) return;
+  bezi = true; $("vyber").classList.add("vyp"); $("pad").hidden = $("vysledok").hidden = $("kopiruj").hidden = true;
+  const url = URL.createObjectURL(f), t0 = Date.now(); let krok = "začiatok";
+  const zapis = () => localStorage.setItem(KLUC, JSON.stringify({ krok, sekund: Math.round((Date.now() - t0) / 1000) }));
+  const cas = setInterval(() => { $("stav").textContent = `${krok} · ${Math.round((Date.now() - t0) / 1000)} s`; zapis(); }, 1000);
+  let zamok; try { zamok = await navigator.wakeLock?.request("screen"); } catch {}
+  let hlava, xml = "", denik = [];
+  try {
+    const v = await precitaj(f, (t) => { krok = t; $("stav").textContent = t; zapis(); });
+    xml = v.musicXml; denik = v.denik;
+    hlava = `HOTOVO: ${(xml.match(/<pitch>/g) ?? []).length} nôt, riadkov ${v.riadkov}`; $("stav").textContent = "Hotovo";
+  } catch (x) { denik = x.denik ?? []; hlava = x.kod === "no-staffs" || x.kod === "no-noteheads" ? "Na fotke som nenašiel noty." : `CHYBA v kroku ${x.rola}: ${x.message}`; $("stav").textContent = "Nepodarilo sa"; }
+  clearInterval(cas); localStorage.removeItem(KLUC); zamok?.release?.();
+  const sprava = [hlava, ...denik.map((d) => `${d.rola}: ${d.sekund} s${d.wasmMB ? `, ${d.wasmMB} MB` : ""}`), navigator.userAgent].join("\n");
+  text = sprava + "\n\n" + xml; $("sprava").textContent = sprava; $("vysledok").hidden = $("kopiruj").hidden = false;
+  $("nahlad").src = url; $("nahlad").hidden = false; $("vyber").classList.remove("vyp"); bezi = false;
+};
+$("kopiruj").onclick = async () => { try { await navigator.clipboard.writeText(text); $("kopiruj").textContent = "Skopírované"; } catch { $("kopiruj").textContent = "Kopírovanie sa nepodarilo, sprav snímku"; } };
+</script></body></html>
