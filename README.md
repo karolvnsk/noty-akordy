@@ -21,6 +21,7 @@ Webová aplikácia pre telefón: odfotíš skladbu, prečíta sa priamo v prehli
 - `node --test testy/` skontroluje transpozíciu a zápis akordov
 - `node nastroje/server-skusky.mjs` a stránka `/nastroje/skuska-akordov.html` skúšajú čítanie akordov
 - `node nastroje/skuska-aplikacie.mjs <priečinok>` prejde celú aplikáciu v Chrome
+- `node nastroje/skuska-pdf.mjs <priečinok>` skúša rôzne druhy PDF
 - `node nastroje/meranie/meraj.mjs <priečinok> lahka <obrázok>` zmeria pamäť
 
 Na hosting patrí priečinok `web`.
@@ -30,6 +31,7 @@ Na hosting patrí priečinok `web`.
 |---|---|
 | homr (modely), homr-web | AGPL-3.0 |
 | Tesseract.js a jadro | Apache-2.0 |
+| PDF.js (pdfjs-dist) | Apache-2.0, dekodéry a písma v priečinku lib/pdfjs majú vlastné licencie |
 | slovenské dáta pre Tesseract | MIT (balík @tesseract.js-data/slk) |
 | ONNX Runtime Web | MIT |
 | OpenCV.js (@techstark/opencv-js) | Apache-2.0 |

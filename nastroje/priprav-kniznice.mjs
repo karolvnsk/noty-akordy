@@ -47,3 +47,10 @@ for (const f of ["tesseract.esm.min.js", "worker.min.js"]) writeFileSync(join(te
 for (const f of ["tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-relaxedsimd-lstm.wasm.js"]) cpSync(join(nm, "tesseract.js-core", f), join(tess, f));
 cpSync(join(nm, "@tesseract.js-data/slk/4.0.0_best_int/slk.traineddata.gz"), join(tess, "slk.traineddata.gz"));
 licencia("tesseract.js/LICENSE.md", "tesseract/LICENSE.md"); licencia("tesseract.js-core/LICENSE", "tesseract/jadro.LICENSE");
+
+// PDF.js (otváranie PDF): zostava pre staršie Safari, písma a dekodéry skenov
+const pj = join(lib, "pdfjs"), pz = join(nm, "pdfjs-dist"); mkdirSync(join(pj, "wasm"), { recursive: true });
+for (const f of ["pdf", "pdf.worker"]) writeFileSync(join(pj, f + ".min.js"), readFileSync(join(pz, "legacy/build", f + ".min.mjs"), "utf8").replace(/\n\/\/# sourceMappingURL.*/, ""));
+for (const f of ["cmaps", "standard_fonts"]) cpSync(join(pz, f), join(pj, f), { recursive: true });
+for (const f of readdirSync(join(pz, "wasm"))) if (!/quickjs/i.test(f)) cpSync(join(pz, "wasm", f), join(pj, "wasm", f));
+licencia("pdfjs-dist/LICENSE", "pdfjs/LICENSE");

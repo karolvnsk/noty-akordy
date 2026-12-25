@@ -7,8 +7,9 @@ const AKORDOVE_ZNAKY = "ABCDEFGHabdegijmnsu#/0123456789+()";
 const naSlovo = (w, dx = 0, dy = 0, k = 1) => ({ text: w.text, x0: w.bbox.x0 / k + dx, x1: w.bbox.x1 / k + dx, y0: w.bbox.y0 / k + dy, y1: w.bbox.y1 / k + dy, istota: w.confidence, znaky: w.symbols.map((s) => ({ text: s.text, x0: s.bbox.x0 / k + dx, x1: s.bbox.x1 / k + dx })) });
 const riadkyZ = (data) => (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines)).filter((l) => l.words.length);
 
-/** Vráti { zapis, riadky }. Fotky sa čítajú po jednej, worker sa na konci ukončí. */
+/** Strany: fotka (Blob) alebo hotové riadky textu z PDF. Vráti { zapis, riadky }. Fotky sa čítajú po jednej, worker sa na konci ukončí. */
 export async function precitajAkordy(fotky, hlas = () => {}) {
+  if (!fotky.some((f) => f instanceof Blob)) return zlozSkladbu(fotky.flatMap((r, n) => r.map((x) => ({ ...x, stlpec: `${n}.${x.stlpec}` }))));
   const { default: T } = await import("./lib/tesseract/tesseract.esm.min.js");
   let cast = "";
   hlas("Pripravujem čítanie textu");
@@ -17,6 +18,7 @@ export async function precitajAkordy(fotky, hlas = () => {}) {
   const vsetky = [];
   try {
     for (const [n, f] of fotky.entries()) {
+      if (!(f instanceof Blob)) { vsetky.push(...f.map((x) => ({ ...x, stlpec: `${n}.${x.stlpec}` }))); continue; }
       hlas("Pripravujem fotku"); const platna = await pripravStranu(f);
       for (const [s, platno] of platna.entries()) {
         cast = fotky.length > 1 ? `Čítam stranu ${n + 1} z ${fotky.length}` : "Čítam stranu";
