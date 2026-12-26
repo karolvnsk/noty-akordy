@@ -9,11 +9,11 @@
 
 <main id="o-uvod">
   <label class="velke"><input type="file" id="f-akordy" accept="image/*,.pdf,application/pdf" multiple><span><b>AKORDY</b><small>Odfotiť, vybrať fotky alebo PDF</small></span></label>
-  <label class="velke druhe"><input type="file" id="f-noty" accept="image/*,.pdf,application/pdf"><span><b>NOTY</b><small>Fotka alebo PDF, zatiaľ len skúška čítania</small></span></label>
+  <label class="velke druhe"><input type="file" id="f-noty" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY</b><small>Odfotiť, vybrať fotky alebo PDF</small></span></label>
   <h2>Uložené skladby</h2><ul id="zoznam"></ul><p id="prazdne">Zatiaľ tu nič nie je. Prečítaná skladba sa uloží sama.</p>
   <div class="dvojica"><button id="zaloha" class="vedl">Zálohovať</button><label class="tl vedl"><input type="file" id="f-obnova" accept=".json,application/json"><span>Obnoviť zálohu</span></label></div>
   <button id="zabudni" class="zmazat" hidden>Zabudnúť naučené písmo</button>
-  <p><small>Fotky a skladby ostávajú v telefóne. Prvé čítanie akordov stiahne asi 6 MB, prvé čítanie nôt asi 180 MB. <a href="https://github.com/karolvnsk/noty-akordy">Zdrojový kód</a> má licenciu AGPL-3.0. Používa <a href="https://github.com/liebharc/homr">homr</a>, <a href="https://github.com/jymen/homr-web">homr-web</a>, Tesseract.js a PDF.js (Apache 2.0), ONNX Runtime (MIT) a OpenCV.js (Apache 2.0).</small></p>
+  <p><small>Fotky a skladby ostávajú v telefóne. Prvé čítanie akordov stiahne asi 6 MB, prvé čítanie nôt asi 125 MB. <a href="https://github.com/karolvnsk/noty-akordy">Zdrojový kód</a> má licenciu AGPL-3.0. Používa <a href="https://github.com/liebharc/homr">homr</a>, <a href="https://github.com/jymen/homr-web">homr-web</a>, Tesseract.js a PDF.js (Apache 2.0), ONNX Runtime (MIT) a <a href="https://www.verovio.org">Verovio</a> (LGPL-3.0).</small></p>
 </main>
 
 <main id="o-strany" hidden><p id="s-rada"></p><div id="s-lista" class="dvojica"><button id="s-vsetky" class="vedl">Vybrať všetky</button><button id="s-citaj">Prečítať</button></div><div id="s-nahlady"></div></main>
@@ -23,10 +23,10 @@
 <main id="o-pismo" hidden><p>Tieto akordy sú písané rukou a ešte ich nepoznám. Napíš, čo znamenajú. Nabudúce ich spoznám sama.</p><p><small>Malé písmeno je mol: <b>e</b> = Emi, <b>f#</b> = Fismi. Ak to nie je akord, nechaj políčko prázdne. Podobné znaky potom doplním sama, len ich skontroluj.</small></p><form id="p-form"><div id="p-skupiny"></div><p id="p-prazdne" role="alert" hidden>Niektoré políčka sú prázdne. Doplň ich, alebo ťukni na Hotovo ešte raz a tieto znaky vynechám.</p><button type="submit">Hotovo</button></form></main>
 
 <main id="o-skladba" hidden>
-  <div id="fotky" tabindex="0" aria-label="Pôvodná fotka, ťuknutím sa zväčší"></div>
+  <div id="fotky" class="fotky" tabindex="0" aria-label="Pôvodná fotka, ťuknutím sa zväčší"></div>
   <div id="pravo">
     <input id="nazov" aria-label="Názov skladby" placeholder="Názov skladby">
-    <div id="lista">
+    <div class="lista">
       <span class="skupina"><button id="nizsie" aria-label="O poltón nižšie">−</button><output id="posun">0</output><button id="vyssie" aria-label="O poltón vyššie">+</button></span>
       <button id="zapis" class="vedl"></button><button id="skryfotku" class="vedl">Skryť fotku</button><button id="pdf">PDF</button>
     </div>
@@ -37,7 +37,27 @@
   </div>
 </main>
 
-<main id="o-noty" hidden><div id="n-vysledok" class="box" hidden><pre id="n-sprava"></pre></div><button id="n-kopiruj" hidden>Skopírovať výsledok</button></main>
+<main id="o-noty" hidden>
+  <div id="n-fotky" class="fotky" tabindex="0" aria-label="Pôvodná strana, ťuknutím sa zväčší"></div>
+  <div>
+    <input id="n-nazov" aria-label="Názov skladby" placeholder="Názov skladby">
+    <div class="lista">
+      <span class="skupina"><button id="n-nizsie" aria-label="O poltón nižšie">−</button><output id="n-posun">0</output><button id="n-vyssie" aria-label="O poltón vyššie">+</button></span>
+      <button id="n-skryfotku" class="vedl">Skryť fotku</button><button id="n-pdf">PDF</button><button id="n-xml" class="vedl">MusicXML</button>
+    </div>
+    <p><small id="n-rada"></small></p><div id="n-noty"></div>
+    <button id="n-zmazat" class="zmazat">Zmazať skladbu</button>
+  </div>
+  <div id="n-uprava" role="group" aria-label="Oprava noty" hidden>
+    <div class="u-hlava"><span id="u-meno" role="status"></span><button id="u-spat" class="vedl">Vrátiť</button><button id="u-hotovo">Hotovo</button></div>
+    <div id="u-vyska"><button id="u-dole" class="vedl">↓ Nižšie</button><button id="u-hore" class="vedl">↑ Vyššie</button><button id="u-oktD" class="vedl">Oktáva ↓</button><button id="u-oktH" class="vedl">Oktáva ↑</button></div>
+    <div id="u-posuvka"><button class="vedl" data-a="-1">♭ Béčko</button><button class="vedl" data-a="0">♮ Bez</button><button class="vedl" data-a="1">♯ Krížik</button></div>
+    <div id="u-dlzka"></div>
+    <div><button id="u-akord" class="vedl">+ Nota nad</button><button id="u-za" class="vedl">+ Nota za</button><button id="u-osnova" class="vedl">+ Do ďalšej osnovy</button></div>
+    <div><button id="u-pomlcka" class="vedl"></button><button id="u-ciara" class="vedl"></button><button id="u-zmaz" class="zmazat">Zmazať</button></div>
+    <div><span>Predznamenanie: <b id="u-tonina"></b></span><button id="u-tonM" class="vedl" aria-label="O jedno béčko viac">♭ viac</button><button id="u-tonP" class="vedl" aria-label="O jeden krížik viac">♯ viac</button></div>
+  </div>
+</main>
 
 <dialog id="d-akord"><form method="dialog"><h2 id="da-titul"></h2>
   <input id="da-vstup" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Akord" placeholder="napríklad Ami7"><p id="da-chyba" class="chyba" role="alert"></p>

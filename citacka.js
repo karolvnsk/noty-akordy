@@ -1,10 +1,10 @@
 // Riadi čítanie: naraz beží vždy len jeden worker a po práci sa celý ukončí.
-const NAZOV = { priprav: "Pripravujem obrázok", segnet: "Hľadám noty na strane", osnovy: "Hľadám osnovy", encoder: "Čítam riadky", decoder: "Rozpoznávam noty", zapis: "Zapisujem noty" };
-const MODELY = new Set(["segnet", "encoder", "decoder"]);
+const NAZOV = { vyrezy: "Hľadám osnovy", encoder: "Čítam riadky", decoder: "Rozpoznávam noty", spoj: "Kontrolujem noty" };
+const MODELY = new Set(["encoder", "decoder"]);
 
 function krok(rola, vstup, hlas, denik) {
   return new Promise((ok, zle) => {
-    const w = new Worker(new URL(MODELY.has(rola) ? "./model.worker.js" : "./strana.worker.js", import.meta.url), { type: "module" }), t0 = performance.now();
+    const w = new Worker(new URL(MODELY.has(rola) ? "./model.worker.js" : "./noty.worker.js", import.meta.url), { type: "module" }), t0 = performance.now();
     const koniec = (f, v, mb) => { w.terminate(); denik.push({ rola, sekund: +((performance.now() - t0) / 1000).toFixed(1), wasmMB: mb }); f(v); };
     w.onmessage = ({ data }) => {
       if (data.druh === "stahovanie") hlas(`Sťahujem model (${rola}) ${Math.round(data.n / 1e6)} z ${Math.round(data.spolu / 1e6)} MB`, rola);
@@ -18,18 +18,14 @@ function krok(rola, vstup, hlas, denik) {
   });
 }
 
-/** Prečíta obrázok (Blob) a vráti { musicXml, riadkov, denik }. */
+/** Prečíta obrázok (Blob) a vráti { sekcie, uhol, denik }. */
 export async function precitaj(obrazok, hlas = () => {}) {
   const denik = [], t0 = performance.now(), rob = (rola, vstup) => krok(rola, vstup, hlas, denik);
   try {
-    let strana = await rob("priprav", { obrazok });
-    const masky = await rob("segnet", { strana: strana.preprocessed });
-    let riadky = await rob("osnovy", { ...strana, masky }); strana = null;
-    const kontexty = await rob("encoder", { platna: riadky.map((r) => r.platno) });
-    riadky = riadky.map(({ h, dvojita }) => ({ h, dvojita }));
-    const symboly = await rob("decoder", { kontexty });
-    const musicXml = await rob("zapis", { riadky, symboly });
+    const { riadky, uhol } = await rob("vyrezy", { obrazok }); if (!riadky.length) throw Object.assign(new Error("Na strane som nenašiel notové osnovy."), { kod: "no-staffs", rola: "vyrezy" });
+    const kontexty = await rob("encoder", { platna: riadky.map((r) => ({ kind: "gray", width: r.v.obraz.w, height: r.v.obraz.h, data: r.v.obraz.d })) });
+    const symboly = await rob("decoder", { kontexty }), sekcie = await rob("spoj", { riadky, symboly });
     denik.push({ rola: "spolu", sekund: +((performance.now() - t0) / 1000).toFixed(1) });
-    return { musicXml, riadkov: riadky.length, denik };
+    return { sekcie, uhol, denik };
   } catch (e) { throw Object.assign(e, { denik }); }
 }

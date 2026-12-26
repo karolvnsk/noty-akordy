@@ -1,6 +1,6 @@
 // Vytvorí PDF vo formáte A4. Strany sa nakreslia ako obrázky (200 bodov na palec), takže diakritika je vždy správna.
 import { slova } from "./rozlozenie.js";
-const W = 1654, H = 2339, OKRAJ = 130;
+export const W = 1654, H = 2339, OKRAJ = 130;
 
 function rozloz(c, nazov, riadky, v) {
   const FA = `700 ${v}px Arial, sans-serif`, FT = `400 ${v}px Arial, sans-serif`, prvky = [], sirka = W - OKRAJ; let y = OKRAJ;
@@ -36,7 +36,7 @@ export async function vytvorPdf(nazov, riadky) {
   return { blob: await zlozPdf(nazov, obrazky), stran: strany.length, nahlad: obrazky[0] };
 }
 
-async function zlozPdf(nazov, obrazky) {
+export async function zlozPdf(nazov, obrazky) {
   const casti = [], xref = []; let n = 0; const enc = new TextEncoder(), pis = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; casti.push(b); n += b.length; };
   const obj = (i, f) => { xref[i] = n; pis(`${i} 0 obj\n`); f(); pis("\nendobj\n"); };
   const titul = "<FEFF" + [...Array(nazov.length)].map((_, i) => nazov.charCodeAt(i).toString(16).padStart(4, "0")).join("").toUpperCase() + ">";

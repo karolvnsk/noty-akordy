@@ -1,0 +1,24 @@
+// Vlastná práca s obrazom nôt: nájdenie osnov, výrezy a spojenie s čítaním modelu.
+import { narovnaj, vyrovnaj, vystrihni, zoskup } from "./osnovy.js";
+import { upravZnacky } from "./znacky.js";
+import { zluc } from "./zluc.js";
+import { spojSustavy, zlozSustavu } from "./partitura.js";
+
+const PRACA = {
+  /** Fotka -> výrezy jednotlivých riadkov. Malý obrázok zväčší, obrovskú fotku zmenší. */
+  async vyrezy({ obrazok }) {
+    const b = await createImageBitmap(obrazok), k = b.width < 1400 && b.height < 1400 ? 1950 / b.width : Math.min(1, 3000 / Math.max(b.width, b.height)), c = new OffscreenCanvas(b.width * k, b.height * k), x = c.getContext("2d", { willReadFrequently: true });
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = "high"; x.drawImage(b, 0, 0, c.width, c.height); b.close();
+    const q = x.getImageData(0, 0, c.width, c.height).data, d = new Uint8Array(c.width * c.height); for (let a = 0; a < d.length; a++) d[a] = (q[a * 4] * 77 + q[a * 4 + 1] * 150 + q[a * 4 + 2] * 29) >> 8; const obr = { w: c.width, h: c.height, d }; c.width = c.height = 1;
+    const n = narovnaj(vyrovnaj(obr)), riadky = []; zoskup(n.obr, n.osnovy).forEach((s, sustava) => { for (const cast of s) { const v = vystrihni(n.obr, cast, n.osnovy); riadky.push({ sustava, osnov: cast.length, okraj: cast[0].x1 >= n.obr.w - 6, v, zn: upravZnacky(v) }); } });
+    return { riadky, uhol: n.uhol };
+  },
+  /** Výrezy a znaky z modelu -> sekcie skladby. */
+  async spoj({ riadky, symboly }) {
+    const sustavy = []; riadky.forEach((r, i) => { const z = zluc(r.v, r.zn, symboly[i]); (sustavy[r.sustava] ??= []).push({ ...z, osnov: r.osnov, okraj: r.okraj, x0: r.v.x0, k: r.v.k, s: r.v.s }); });
+    const alter = { "#": 1, b: -1 }; const von = spojSustavy(sustavy.map(zlozSustavu)); let id = 0;
+    for (const s of von) for (const c of s.stlpce) if (c.noty) c.noty = c.noty.map((q) => ({ id: `n${++id}`, os: q.os, vyska: q.vyska ?? 0, alter: alter[q.lift] ?? 0, dlzka: q.dlzka, ...(q.pomlcka && { pomlcka: true }), ...(/slur/.test(`${q.clanok}${q.obluk}`) && { obluk: `${q.clanok} ${q.obluk}` }), ...(q.neiste && { neiste: true }) }));
+    for (const s of von) delete s.okraj; return von;
+  },
+};
+self.onmessage = async ({ data }) => { try { self.postMessage({ druh: "hotovo", vysledok: await PRACA[data.rola](data.vstup) }); } catch (e) { self.postMessage({ druh: "chyba", sprava: `${e?.name ?? ""}: ${e?.message ?? e}` }); } };
