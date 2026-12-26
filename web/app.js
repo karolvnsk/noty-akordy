@@ -104,7 +104,7 @@ $("f-akordy").onchange = async (e) => {
       const v = await precitajAkordy(vstup, h); h("Ukladám"); const fotky = []; for (const x of f) fotky.push(await zmensi(x));
       const prvy = v.riadky.findIndex((r) => r.text.trim()), nadpis = prvy >= 0 && !v.riadky[prvy].akordy.length && v.riadky[prvy].text.length < 60 ? v.riadky.splice(0, prvy + 1).at(-1).text : "";
       while (v.riadky.length && !v.riadky[0].text && !v.riadky[0].akordy.length) v.riadky.shift();
-      return { id: crypto.randomUUID(), druh: "akordy", nazov: nadpis || "Nová skladba", zapis: v.zapis, zobrazenie: localStorage.getItem(ZOBRAZENIE) ?? "sk", posun: 0, riadky: v.riadky, fotky, zmenene: Date.now() };
+      return { id: crypto.randomUUID(), druh: "akordy", nazov: nadpis || v.riadky.find((r) => r.text.trim())?.text.trim().slice(0, 60) || "Nová skladba", zapis: v.zapis, zobrazenie: localStorage.getItem(ZOBRAZENIE) ?? "sk", posun: 0, riadky: v.riadky, fotky, zmenene: Date.now() };
     });
     if (!nova.riadky.length) { await uvod(); return hlas("Na fotke som nenašiel text. Skús ju odfotiť rovno, zblízka a pri dobrom svetle.", true); }
     if (!(await urciRukopis(nova))) return uvod();

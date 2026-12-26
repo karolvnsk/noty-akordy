@@ -1,6 +1,6 @@
 // Rukou písané akordy: rozdelenie na znaky, porovnanie tvarov a pamäť písma používateľa.
 import { tvary, vyrez } from "./obraz.js";
-const N = 28;
+const N = 28, SIROKY = 1.35;
 
 /** Znaky na plátne s perom: { x0, y0, x1, y1, tvar }. Blízke časti patria k jednému akordu. */
 export function znakyPera(platno) {
@@ -8,7 +8,12 @@ export function znakyPera(platno) {
   for (let zmena = true; zmena;) { zmena = false;
     for (let i = 0; i < z.length && !zmena; i++) for (let j = i + 1; j < z.length; j++) { const a = z[i], b = z[j], dx = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1), dy = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
       if (dx < v * 0.4 && dy < -Math.min(a.y1 - a.y0, b.y1 - b.y0) * 0.3 || dx < 0 && dy < v * 0.2) { z[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), n: a.n + b.n }; z.splice(j, 1); zmena = true; break; } } }
-  return z.filter((k) => k.y1 - k.y0 > v * 0.45).map((k) => ({ ...k, tvar: tvar(platno, k) }));
+  return z.filter((k) => k.y1 - k.y0 > v * 0.45).map((k) => ({ ...k, tvar: celyTvar(platno, k) }));
+}
+
+// Pri dlhšom akorde (F#m, C#m) rozhoduje prvé písmeno, preto sa zapamätá aj zvlášť.
+function celyTvar(platno, k) {
+  const t = tvar(platno, k), w = k.x1 - k.x0 + 1, h = k.y1 - k.y0 + 1; if (w > h * SIROKY) t.z = tvar(platno, { ...k, x1: Math.round(k.x0 + h * 0.62) }).a; return t;
 }
 
 // Zmenšený rozmazaný obrázok znaku, nezávislý od veľkosti a hrúbky pera
@@ -22,12 +27,16 @@ const rozmaz = (a) => { const b = new Float32Array(N * N); for (let y = 0; y < N
 
 /** Rozdiel dvoch tvarov: 0 = rovnaké, 1 = nič spoločné. Malý posun sa toleruje. */
 export function rozdiel(t, u) {
-  let naj = 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { let s = 0; for (let y = Math.max(0, -j); y < Math.min(N, N - j); y++) for (let x = Math.max(0, -i); x < Math.min(N, N - i); x++) s += t.a[y * N + x] * u.a[(y + j) * N + x + i]; if (s > naj) naj = s; }
-  return 1 - naj / 1e6 + 0.12 * Math.abs(Math.log(t.p / u.p));
+  const cele = 1 - zhoda(t.a, u.a) + 0.12 * Math.abs(Math.log(t.p / u.p));
+  return t.z && u.z ? Math.max(cele, (1 - zhoda(t.z, u.z)) * 0.8) : cele;
+}
+function zhoda(a, b) {
+  let naj = 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { let s = 0; for (let y = Math.max(0, -j); y < Math.min(N, N - j); y++) for (let x = Math.max(0, -i); x < Math.min(N, N - i); x++) s += a[y * N + x] * b[(y + j) * N + x + i]; if (s > naj) naj = s; }
+  return naj / 1e6;
 }
 
 export const PRAH = 0.13; // pod touto hranicou ide o ten istý akord
-export const najblizsi = (t, vzory) => { let naj = null; for (const v of vzory) { const r = rozdiel(t, v.tvar); if (!naj || r < naj.r) naj = { r, text: v.text }; } return naj; };
+export const najblizsi = (t, vzory) => { let naj = null; for (const v of vzory) { if (t.z && !v.tvar.z && v.tvar.p > SIROKY * 1.1) continue; const r = rozdiel(t, v.tvar); if (!naj || r < naj.r) naj = { r, text: v.text }; } return naj; };
 
 /** Neznáme znaky rozdelí do skupín rovnakých tvarov, najväčšia skupina je prvá. */
 export function skupiny(znaky) {
@@ -38,6 +47,6 @@ export function skupiny(znaky) {
 /** Pridá do pamäte nové ukážky akordu, ale len také, ktoré sa od známych líšia. */
 export function nauc(vzory, text, tvary) {
   for (const t of tvary) { for (let i = vzory.length - 1; i >= 0; i--) if (vzory[i].text !== text && rozdiel(t, vzory[i].tvar) < 0.05) vzory.splice(i, 1); // oprava staršieho omylu
-    const rovnake = vzory.filter((v) => v.text === text); if (rovnake.some((v) => rozdiel(t, v.tvar) < 0.03)) continue; if (rovnake.length >= 12) vzory.splice(vzory.indexOf(rovnake[0]), 1); vzory.push({ text, tvar: t }); }
+    const rovnake = vzory.filter((v) => v.text === text); if (rovnake.some((v) => rozdiel(t, v.tvar) < 0.05)) continue; if (rovnake.length >= 30) vzory.splice(vzory.indexOf(rovnake[0]), 1); vzory.push({ text, tvar: t }); }
   return vzory;
 }

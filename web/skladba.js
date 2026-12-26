@@ -41,16 +41,16 @@ export function zlozSkladbu(riadky) {
   const sirka = median(vsetky.flatMap((r) => r.slova.filter((s) => s.text.length > 1).map((s) => (s.x1 - s.x0) / s.text.length))) || 12;
   const vyska = median(vsetky.map((r) => median(r.slova.map((s) => s.y1 - s.y0)))) || 20;
   const akordove = new Set(vsetky.filter((r) => jeAkordovy(r.slova)));
-  const texty = [...akordove].flatMap((r) => r.slova.map((s) => opravAkord(s.text))), zapis = odhadniZapis(texty.filter((t) => citajAkord(t, "sk") || citajAkord(t, "en")));
+  const texty = [...[...akordove].flatMap((r) => r.slova.map((s) => opravAkord(s.text))), ...vsetky.flatMap((r) => (r.rukou ?? []).filter((k) => k.tlac).map((k) => k.tlac))], zapis = odhadniZapis(texty.filter((t) => citajAkord(t, "sk") || citajAkord(t, "en")));
   const lavy = Math.min(...vsetky.flatMap((r) => [...r.slova, ...(r.rukou ?? [])].map((s) => s.x0))), von = [];
   const okraje = (r) => r.slova.length ? r.slova : r.rukou, spod = (r) => Math.max(...okraje(r).map((s) => s.y1)), vrch = (r) => Math.min(...okraje(r).map((s) => s.y0));
   // akordy písané rukou: aký je to akord, sa určí neskôr podľa tvaru
   const naPismeno = (poz, znaky, text) => { while (poz > 0 && poz < text.length && /[,.;:!?]/.test(text[poz])) poz--; return poz; };
-  const perom = (r, znaky, text = "") => (r.rukou ?? []).map((k) => ({ poz: naPismeno(poloha(k.x0 + (znaky.length ? (k.x1 - k.x0) * 0.3 : -lavy), znaky, sirka), znaky, text), text: "?", a: null, neiste: true, tvar: k.tvar, tip: k.tip, nahlad: k.nahlad }));
+  const perom = (r, znaky, text = "") => (r.rukou ?? []).map((k) => k.tlac ? { poz: znaky.length ? znaky.find((z) => z.x0 >= k.x1 - (k.x1 - k.x0) * 0.25)?.i ?? text.length + 1 : poloha(k.x0 - lavy, znaky, sirka), text: k.tlac, a: citajAkord(k.tlac, zapis), neiste: k.neiste || !citajAkord(k.tlac, zapis) } : ({ poz: naPismeno(poloha(k.x0 + (znaky.length ? (k.x1 - k.x0) * 0.3 : -lavy), znaky, sirka), znaky, text), text: "?", a: null, neiste: true, tvar: k.tvar, tip: k.tip, nahlad: k.nahlad }));
   const pismena = (r) => { let text = ""; const znaky = []; for (const s of r.slova) { if (text) text += " "; for (const z of s.znaky) { znaky.push({ x0: z.x0, x1: z.x1, i: text.length }); text += z.text; } } return { text, znaky }; };
   const naAkordy = (r, znaky) => r.slova.filter((s) => !jeSmeti(s.text)).map((s) => { const t = opravAkord(s.text), a = citajAkord(t, zapis); return { poz: poloha(s.x0 - (znaky.length ? 0 : lavy), znaky, sirka), text: a ? t : s.text, a, neiste: !a || s.istota < 60 }; });
   // Pri akordoch písaných rukou býva medzi riadkami viac miesta. Prázdny riadok patrí len tam, kde je medzera výrazne väčšia než zvyčajne.
-  const medzery = vsetky.slice(1).map((r, i) => vrch(r) - spod(vsetky[i])).filter((m) => m > 0), hranica = Math.max(vyska * 1.3, vsetky.some((r) => r.rukou?.length) ? median(medzery) * 1.5 : 0);
+  const medzery = vsetky.slice(1).map((r, i) => vrch(r) - spod(vsetky[i])).filter((m) => m > 0).sort((a, b) => a - b), hranica = Math.max(vyska * 1.3, vsetky.some((r) => r.rukou?.length) ? (medzery[Math.floor(medzery.length / 4)] ?? 0) * 1.6 : 0);
   for (let i = 0; i < vsetky.length; i++) {
     const r = vsetky[i], pred = vsetky[i - 1];
     if (pred && pred.stlpec === r.stlpec && vrch(r) - spod(pred) > hranica || pred && pred.stlpec !== r.stlpec) von.push({ text: "", akordy: [] });

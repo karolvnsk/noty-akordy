@@ -58,10 +58,10 @@ const stred = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? 0
 // Akordy dopísané farebným perom: tvary, ktorých farba sa líši od tlače a nestoja vnútri slova.
 // Z plátna sa vymažú a vrátia sa na samostatnom plátne, alebo null, ak na strane žiadne nie sú.
 function oddelPero(platno, { modra, cervena }) {
-  const w = platno.width, h = platno.height, { cislo, zoznam } = tvary(platno), m = new Float64Array(zoznam.length + 1), c = new Float64Array(zoznam.length + 1);
+  const w = platno.width, h = platno.height, vh = Math.max(h, w * 1.35), { cislo, zoznam } = tvary(platno), m = new Float64Array(zoznam.length + 1), c = new Float64Array(zoznam.length + 1);
   for (let i = 0; i < cislo.length; i++) if (cislo[i]) { m[cislo[i]] += modra[i]; c[cislo[i]] += cervena[i]; }
   for (const k of zoznam) { k.m = m[k.id] / k.n / 250; k.c = c[k.id] / k.n / 250; k.v = k.y1 - k.y0 + 1; k.s = k.x1 - k.x0 + 1; }
-  const pismena = zoznam.filter((k) => k.v > h * 0.004 && k.v < h * 0.04 && k.s < w * 0.08 && k.n > 20), v = stred(pismena.map((k) => k.v)); if (pismena.length < 40) return null;
+  const pismena = zoznam.filter((k) => k.v > vh * 0.004 && k.v < vh * 0.04 && k.s < w * 0.08 && k.n > 20), v = stred(pismena.map((k) => k.v)); if (pismena.length < 40) return null;
   const sm = stred(pismena.map((k) => k.m)), sc = stred(pismena.map((k) => k.c));
   // Znak vnútri slova má vedľa seba iné písmeno v tej istej výške. Akord dopísaný nad text stojí sám.
   const vnutri = (k, q) => k.x0 >= q.x0 && k.x1 <= q.x1 && k.y0 >= q.y0 && k.y1 <= q.y1;
@@ -74,14 +74,43 @@ function oddelPero(platno, { modra, cervena }) {
   const smer = (k) => (k.m - sm) * um + (k.c - sc) * uc;
   for (const k of pismena) k.pero = k.v > v * 0.6 && k.v < v * 4 && smer(k) > (k.susedia.length ? 0.026 : 0.012);
   for (const k of pismena) if (k.pero && k.susedia.some((q) => !q.pero && smer(q) < 0.012)) k.nie = true; for (const k of pismena) if (k.nie) k.pero = false;
+  const nad = nadTextom(pismena.filter((k) => !k.pero && k.susedia.length), v); for (const k of pismena) if (k.pero && !nad(k)) k.pero = false;
   const pero = pismena.filter((k) => k.pero); if (pero.length < 3) return null;
   // časti toho istého znaku, ktoré sa ho nedotýkajú (zvislá čiara v D, bodka)
-  for (const k of zoznam) if (!k.pero && k.n > 4 && pero.some((q) => { const o = v * 0.2; return k.x0 >= q.x0 - o && k.x1 <= q.x1 + o && k.y0 >= q.y0 - (k.s < v * 0.35 ? v * 0.6 : o) && k.y1 <= q.y1 + o * 0.5; }) && (k.n < 20 || smer(k) > 0.004 || pero.some((q) => k.x0 >= q.x0 && k.x1 <= q.x1 + 1 && k.y0 >= q.y0 - 1 && k.y1 <= q.y1))) k.pero = true;
-  const je = new Uint8Array(zoznam.length + 1); for (const k of zoznam) if (k.pero) je[k.id] = 1;
+  for (const k of zoznam) if (!k.pero && k.n > 4 && pero.some((q) => { const o = v * 0.2; return k.x0 >= q.x0 - o && k.x1 <= q.x1 + o && k.y0 >= q.y0 - (k.s < v * 0.35 ? v * 0.6 : o) && k.y1 <= q.y1 + o * 0.5; })) k.pero = true;
+  return { cislo, zoznam, v, sila: 1, pocet: pero.length };
+}
+
+// Je znak tesne nad riadkom textu? Vylúči látku, stôl a iné okolie papiera.
+const nadTextom = (text, v) => (k) => { const y = (k.y0 + k.y1) / 2; return text.some((q) => { const m = (q.y0 + q.y1) / 2 - y; return m > v * 0.3 && m < v * 3.5; }); };
+
+// Ceruzka má podobnú farbu ako tlač, ale je výrazne bledšia. Hľadá sa len pri riadkoch textu, nie v okolí papiera.
+function oddelCeruzku(platno) {
+  const w = platno.width, h = platno.height, vh = Math.max(h, w * 1.35), d = platno.getContext("2d").getImageData(0, 0, w, h).data, { cislo, zoznam } = tvary(platno, 190), hist = zoznam.map(() => null);
+  for (const k of zoznam) { k.v = k.y1 - k.y0 + 1; k.s = k.x1 - k.x0 + 1; if (k.n > 4 && k.v < vh * 0.04 && k.s < w * 0.1) hist[k.id - 1] = new Uint32Array(256); }
+  for (let i = 0; i < cislo.length; i++) if (cislo[i]) { const q = hist[cislo[i] - 1]; if (q) q[d[i * 4]]++; }
+  const vsetky = zoznam.filter((k) => hist[k.id - 1]); for (const k of vsetky) { let s = 0, i = 0; const q = hist[k.id - 1]; while ((s += q[i]) < k.n * 0.15) i++; k.t = i; } // tmavosť jadra čiary
+  const p = vsetky.filter((k) => k.n > 40 && k.v > vh * 0.004);
+  if (p.length < 40) return null; const tlac = p.filter((k) => k.t < 45); if (tlac.length < 30) return null;
+  // riadky textu: tlačené písmeno má vedľa seba ďalšie
+  const v = stred(tlac.map((k) => k.v)), rad = [...tlac].sort((a, b) => a.x0 - b.x0), text = rad.filter((k, i) => { for (let j = i + 1; j < rad.length && rad[j].x0 < k.x1 + v; j++) if (Math.min(k.y1, rad[j].y1) - Math.max(k.y0, rad[j].y0) > 0.4 * Math.min(k.v, rad[j].v)) return true; return false; }); if (text.length < 20) return null;
+  const nad = nadTextom(text, v);
+  const blede = p.filter((k) => k.t >= 60 && k.v > v * 0.5 && k.v < v * 4 && nad(k)); if (blede.length < 3) return null;
+  if (p.filter((k) => k.t >= 40 && k.t < 60).length > blede.length * 0.3) return null; // bez jasnej hranice ide len o nerovnomernú tlač
+  for (const k of blede) k.pero = true;
+  // drobné čiarky toho istého znaku (vodorovné ťahy v # a F), postupne od už nájdených častí
+  const okraj = v * 0.3; for (let kolo = 0; kolo < 3; kolo++) { const mam = vsetky.filter((k) => k.pero); let pribudlo = false; for (const k of vsetky) if (!k.pero && k.t >= 60 && k.v < v * 2 && mam.some((q) => Math.max(q.x0 - k.x1, k.x0 - q.x1) < okraj && (k.y0 + k.y1) / 2 > q.y0 - okraj && (k.y0 + k.y1) / 2 < q.y1 + okraj * 0.4)) k.pero = pribudlo = true; if (!pribudlo) break; }
+  return { cislo, zoznam, v, sila: Math.min(2.2, 235 / (255 - stred(blede.map((k) => k.t)))), pocet: blede.length };
+}
+
+// Každý bod sa presúva len raz. Presunie označené tvary (k.pero) z plátna na samostatné biele plátno. Bledé čiary pritom stmaví.
+function vyberZnaky(platno, { cislo, zoznam, v, sila }) {
+  const w = platno.width, h = platno.height, je = new Uint8Array(zoznam.length + 1), hotove = new Uint8Array(w * h); for (const k of zoznam) if (k.pero) je[k.id] = 1;
   const q = novePlatno(w, h), qc = q.getContext("2d", { willReadFrequently: true }), pc = platno.getContext("2d"), z = pc.getImageData(0, 0, w, h), n = qc.createImageData(w, h), R = Math.max(2, Math.round(v / 9)); n.data.fill(255);
   for (const k of zoznam) if (k.pero) for (let y = Math.max(0, k.y0 - R); y <= Math.min(h - 1, k.y1 + R); y++) for (let x = Math.max(0, k.x0 - R); x <= Math.min(w - 1, k.x1 + R); x++) {
-    const i = y * w + x; if (cislo[i] && !je[cislo[i]]) continue; let blizko = je[cislo[i]]; for (let j = -R; j <= R && !blizko; j++) for (let l = -R; l <= R && !blizko; l++) if (y + j >= 0 && y + j < h && x + l >= 0 && x + l < w && je[cislo[(y + j) * w + x + l]]) blizko = 1;
-    if (blizko) for (let l = 0; l < 3; l++) { n.data[i * 4 + l] = z.data[i * 4 + l]; z.data[i * 4 + l] = 255; } }
+    const i = y * w + x; if (hotove[i] || cislo[i] && !je[cislo[i]]) continue; let blizko = je[cislo[i]] || x >= k.x0 && x <= k.x1 && y >= k.y0 && y <= k.y1; // aj bledé ťahy vnútri znaku
+    for (let j = -R; j <= R && !blizko; j++) for (let l = -R; l <= R && !blizko; l++) if (y + j >= 0 && y + j < h && x + l >= 0 && x + l < w && je[cislo[(y + j) * w + x + l]]) blizko = 1;
+    if (blizko) for (let l = (hotove[i] = 1, 0); l < 3; l++) { n.data[i * 4 + l] = 255 - (255 - z.data[i * 4 + l]) * sila; z.data[i * 4 + l] = 255; } }
   pc.putImageData(z, 0, 0); qc.putImageData(n, 0, 0); return q;
 }
 
@@ -98,7 +127,7 @@ function najdiUhol(platno) {
 
 // Sklon riadkov v rôznej výške strany. Fotka zloženého alebo vyhnutého listu ho má hore iný ako dole.
 function sklony(platno) {
-  const { zoznam } = tvary(platno), w = platno.width, h = platno.height, p = zoznam.map((k) => ({ ...k, v: k.y1 - k.y0 + 1 })).filter((k) => k.v > h * 0.004 && k.v < h * 0.04 && k.x1 - k.x0 < w * 0.08 && k.n > 20); if (p.length < 40) return null;
+  const { zoznam } = tvary(platno), w = platno.width, h = Math.max(platno.height, platno.width * 1.35), p = zoznam.map((k) => ({ ...k, v: k.y1 - k.y0 + 1 })).filter((k) => k.v > h * 0.004 && k.v < h * 0.04 && k.x1 - k.x0 < w * 0.08 && k.n > 20); if (p.length < 40) return null;
   const v = stred(p.map((k) => k.v)), q = p.filter((k) => k.v > v * 0.6 && k.v < v * 1.6).sort((x, y) => x.x0 - y.x0), pouzite = new Set(), riadky = [];
   for (const z of q) { if (pouzite.has(z)) continue; const r = [z]; pouzite.add(z); let i = q.indexOf(z) + 1;
     for (; i < q.length; i++) { const n = q[i], k = r.at(-1); if (n.x0 - k.x1 > v * 1.6) break; if (!pouzite.has(n) && n.x0 > k.x0 && Math.abs(n.y1 - k.y1) < v * 0.45 && n.x0 - k.x1 > -v * 0.3) { r.push(n); pouzite.add(n); } }
@@ -130,7 +159,7 @@ export async function pripravStranu(blob) {
   const k = Math.min(W < 1700 ? 1700 / W : W > 2400 ? 2400 / W : 1, 3400 / H, 3);
   let p = novePlatno(Math.round(W * k), Math.round(H * k)), c = p.getContext("2d", { willReadFrequently: true });
   c.fillStyle = "#fff"; c.fillRect(0, 0, p.width, p.height); c.imageSmoothingQuality = "high"; c.drawImage(o, 0, 0, p.width, p.height);
-  let pero = oddelPero(p, vyrovnajTiene(p));
+  const farby = vyrovnajTiene(p); const f = oddelPero(p, farby), t = oddelCeruzku(p), z = (!f || t && t.pocet >= f.pocet * 0.6 ? t : f); let pero = z && vyberZnaky(p, z);
   const u = najdiUhol(p);
   const otoc = (z) => { const r = novePlatno(z.width, z.height), rc = r.getContext("2d", { willReadFrequently: true }); rc.fillStyle = "#fff"; rc.fillRect(0, 0, r.width, r.height); rc.translate(r.width / 2, r.height / 2); rc.rotate(-u * Math.PI / 180); rc.drawImage(z, -z.width / 2, -z.height / 2); rc.setTransform(1, 0, 0, 1, 0, 0); z.width = 0; return r; };
   if (Math.abs(u) >= 0.2) { p = otoc(p); pero &&= otoc(pero); }
