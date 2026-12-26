@@ -2,6 +2,7 @@
 import { precitaj } from "./citacka.js";
 import { doXml, menoNoty, podozrive, posunKvint, posunNotu, spojSustavy, takty, trvanie, zToniny } from "./partitura.js";
 import { H as PH, W as PW, OKRAJ, zlozPdf } from "./pdf.js";
+import { bezOpakovania } from "./text-not.js";
 import { zmensi } from "./obraz.js";
 const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
 
@@ -27,19 +28,21 @@ async function otocFoto(blob, uhol) {
 }
 /** strany = [Blob]. Vráti novú skladbu. */
 export async function citajNoty(strany, hlas) {
-  ukonciKreslenie(); const sekcie = [], fotky = []; let denik = [];
+  ukonciKreslenie(); const sekcie = [], fotky = [], slohy = []; let denik = [];
   for (const [i, f] of strany.entries()) {
     const kde = strany.length > 1 ? `Strana ${i + 1} z ${strany.length}: ` : ""; let v;
     try { v = await precitaj(f, (t) => hlas(kde + t)); } catch (x) { if (x.kod === "no-staffs") throw new Error(strany.length > 1 ? `na strane ${i + 1} som nenašiel notové osnovy` : "na fotke som nenašiel notové osnovy. Odfoť ich rovno, zblízka a pri dobrom svetle"); throw x; }
-    sekcie.push(...v.sekcie); denik.push(...v.denik); fotky.push(await otocFoto(await zmensi(f), v.uhol)); }
+    sekcie.push(...v.sekcie); slohy.push(...bezOpakovania(v.slohy, v.sekcie)); denik.push(...v.denik); fotky.push(await otocFoto(await zmensi(f), v.uhol)); }
   const s = spojSustavy(sekcie); let id = 0; for (const q of s) for (const n of vsetky(q)) n.id = `n${++id}`;
-  return { id: crypto.randomUUID(), druh: "noty", nazov: "Nová skladba", posun: 0, sekcie: s, fotky, denik, zmenene: Date.now() };
+  return { id: crypto.randomUUID(), druh: "noty", nazov: "Nová skladba", posun: 0, sekcie: s, slohy: slohy.join("\n"), fotky, denik, zmenene: Date.now() };
 }
 
 // ---------- zobrazenie ----------
 let skl = null, zmena = () => {}, vybrana = null, historia = [], kolo = 0, pozri = () => {};
 const posunD = () => posunKvint(skl.sekcie[0]?.tonina ?? 0, skl.posun), sekciaNoty = (id) => skl.sekcie.findIndex((s) => vsetky(s).some((n) => n.id === id));
-export function ukazNoty(s, naZmenu, naHlasku) { skl = s; zmena = naZmenu; pozri = naHlasku; vybrana = null; historia = []; $("n-uprava").hidden = true; return vykresli(); }
+export function ukazNoty(s, naZmenu, naHlasku) { skl = s; zmena = naZmenu; pozri = naHlasku; vybrana = null; historia = []; $("n-uprava").hidden = true; $("n-slohy").value = s.slohy ?? ""; vyskaSloh(); return vykresli(); }
+function vyskaSloh() { const e = $("n-slohy"); e.style.height = "auto"; e.style.height = Math.max(60, e.scrollHeight + 4) + "px"; }
+$("n-slohy").oninput = () => { if (!skl) return; skl.slohy = $("n-slohy").value; vyskaSloh(); zmena(); };
 export function zatvorNoty() { skl = null; vybrana = null; $("n-uprava").hidden = true; $("n-noty").replaceChildren(); ukonciKreslenie(); }
 
 async function vykresli(len) {
@@ -119,6 +122,10 @@ export async function notyPdf(s) {
       const R = svg.getBoundingClientRect(), pasy = [...svg.querySelectorAll("g.system")].map((g) => { const b = g.getBoundingClientRect(); return { a: b.top - R.top, z: b.bottom - R.top }; }), rez = pasy.map((b, i) => [i ? (pasy[i - 1].z + b.a) / 2 : Math.max(0, b.a - 12), i + 1 < pasy.length ? (b.z + pasy[i + 1].a) / 2 : Math.min(R.height, b.z + 12)]);
       svg.setAttribute("width", sirka); svg.setAttribute("height", R.height); const u = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" })), img = new Image(); await new Promise((ok, zle) => { img.onload = ok; img.onerror = () => zle(new Error("noty sa nedajú vložiť do PDF")); img.src = u; });
       for (const [a, z] of rez) { const v = z - a; if (y + v > PH - OKRAJ && !prazdna) { await uloz(); nova(); y = OKRAJ; } c.save(); c.beginPath(); c.rect(0, y, PW, v); c.clip(); c.drawImage(img, OKRAJ, y - a, sirka, R.height); c.restore(); y += v; prazdna = false; } y += 30; URL.revokeObjectURL(u); }
+    // slohy bez nôt: číslo pred slohou ostane vysunuté vľavo
+    const V = 34, R = V * 1.35; let nove = true; c.fillStyle = "#111"; c.textBaseline = "top"; c.font = `400 ${V}px Arial, sans-serif`;
+    for (const t of (s.slohy ?? "").split("\n")) { if (!t.trim()) { y += R * 0.5; continue; } if (nove) { y += 20; nove = false; } const m = /^\s*(\d{1,2}\.)\s+/.exec(t), od = m ? 62 : 0, riadky = []; let r = ""; for (const w of t.slice(m?.[0].length ?? 0).trim().split(/\s+/)) { if (r && c.measureText(r + " " + w).width > sirka - od) { riadky.push(r); r = w; } else r += (r ? " " : "") + w; } riadky.push(r);
+      if (y + riadky.length * R > PH - OKRAJ && !prazdna) { await uloz(); nova(); y = OKRAJ; c.fillStyle = "#111"; } if (m) c.fillText(m[1], OKRAJ, y); for (const q of riadky) { if (y + R > PH - OKRAJ) { await uloz(); nova(); y = OKRAJ; c.fillStyle = "#111"; } c.fillText(q, OKRAJ + od, y); y += R; } y += R * 0.35; prazdna = false; }
     await uloz(); return { blob: await zlozPdf(nazov, obrazky), stran: obrazky.length, nahlad: obrazky[0] };
   } finally { box.remove(); p.width = p.height = 0; }
 }
