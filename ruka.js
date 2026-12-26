@@ -5,9 +5,10 @@ const N = 28, SIROKY = 1.35;
 /** Znaky na plátne s perom: { x0, y0, x1, y1, tvar }. Blízke časti patria k jednému akordu. */
 export function znakyPera(platno) {
   const z = tvary(platno, 190).zoznam.filter((k) => k.n > 12).map((k) => ({ ...k })), v = [...z].map((k) => k.y1 - k.y0).sort((a, b) => a - b)[Math.floor(z.length / 2)] ?? 0;
+  const vv = z.map((k) => k.y1 - k.y0).sort((a, b) => a - b)[Math.floor(z.length * 0.75)] ?? 0; // výška bežného písmena bez bodiek
   for (let zmena = true; zmena;) { zmena = false;
     for (let i = 0; i < z.length && !zmena; i++) for (let j = i + 1; j < z.length; j++) { const a = z[i], b = z[j], dx = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1), dy = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
-      if (dx < v * 0.4 && dy < -Math.min(a.y1 - a.y0, b.y1 - b.y0) * 0.3 || dx < 0 && dy < v * 0.2) { z[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), n: a.n + b.n }; z.splice(j, 1); zmena = true; break; } } }
+      if (dx < v * 0.4 && dy < -Math.min(a.y1 - a.y0, b.y1 - b.y0) * 0.3 || dx < 0 && dy < v * 0.2 || dx < -Math.min(a.x1 - a.x0, b.x1 - b.x0) * 0.5 && dy < vv * 0.35 && Math.max(a.y1, b.y1) - Math.min(a.y0, b.y0) < vv * 1.4) { z[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), n: a.n + b.n }; z.splice(j, 1); zmena = true; break; } } }
   return z.filter((k) => k.y1 - k.y0 > v * 0.45).map((k) => ({ ...k, tvar: celyTvar(platno, k) }));
 }
 
@@ -40,7 +41,7 @@ export const najblizsi = (t, vzory) => { let naj = null; for (const v of vzory) 
 
 /** Neznáme znaky rozdelí do skupín rovnakých tvarov, najväčšia skupina je prvá. */
 export function skupiny(znaky) {
-  const s = []; for (const k of znaky) { const k1 = s.filter((q) => q.some((e) => rozdiel(e.tvar, k.tvar) < PRAH)); const nova = [k, ...k1.flat()]; for (const q of k1) s.splice(s.indexOf(q), 1); s.push(nova); }
+  const s = []; for (const k of znaky) { const k1 = s.filter((q) => q.some((e) => rozdiel(e.tvar, k.tvar) < 0.11)); const nova = [k, ...k1.flat()]; for (const q of k1) s.splice(s.indexOf(q), 1); s.push(nova); }
   return s.sort((a, b) => b.length - a.length);
 }
 

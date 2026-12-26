@@ -21,7 +21,7 @@ export async function precitajAkordy(fotky, hlas = () => {}) {
     for (const [n, f] of fotky.entries()) {
       if (!(f instanceof Blob)) { vsetky.push(...f.map((x) => ({ ...x, stlpec: `${n}.${x.stlpec}` }))); continue; }
       hlas("Pripravujem fotku"); const platna = await pripravStranu(f);
-      for (const [s, { text: platno, pero, horne }] of platna.entries()) {
+      for (const [s, { text: platno, pero, horne, diery }] of platna.entries()) {
         cast = fotky.length > 1 ? `Čítam stranu ${n + 1} z ${fotky.length}` : "Čítam stranu";
         let znaky = null;
         const vrat = (zoznam) => { const c = platno.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; for (const k of zoznam) c.drawImage(pero, k.x0 - 3, k.y0 - 3, k.x1 - k.x0 + 7, k.y1 - k.y0 + 7, k.x0 - 3, k.y0 - 3, k.x1 - k.x0 + 7, k.y1 - k.y0 + 7); c.globalCompositeOperation = "source-over"; };
@@ -36,7 +36,7 @@ export async function precitajAkordy(fotky, hlas = () => {}) {
         await w.setParameters({ tessedit_pageseg_mode: "8", tessedit_char_whitelist: AKORDOVE_ZNAKY });
         for (const r of riadky) await spresni(w, platno, r);
         const dobre = riadky.filter((r) => jeAkordovy(r.slova) || r.istota >= 55 || r.istota >= 35 && r.slova.some((x) => x.istota > 70 && x.text.replace(/[^\p{L}]/gu, "").length >= 4)); // smeti z okolia papiera
-        vsetky.push(...(znaky ? pripojZnaky(dobre, znaky, `${n}.${s}`) : dobre)); platno.width = platno.height = 0;
+        if (diery?.length) { for (const r of dobre.filter((r) => jeAkordovy(r.slova))) dobre.splice(dobre.indexOf(r), 1); priradDiery(dobre, diery, znaky ?? []); } vsetky.push(...(znaky ? pripojZnaky(dobre, znaky, `${n}.${s}`) : dobre)); platno.width = platno.height = 0;
       }
     }
   } finally { await w.terminate(); }
@@ -107,6 +107,14 @@ async function precitajTlac(w, pero, znaky, slova) {
 }
 
 function nahladZnaku(pero, k) { const w = k.x1 - k.x0 + 1, h = k.y1 - k.y0 + 1, q = vyrez(pero, k.x0, k.y0, w, h, 56 / Math.max(w, h), 8), u = q.toDataURL("image/png"); q.width = 0; return u; }
+
+// Kde bol prečiarknutý akord, tam sa rozdelené slovo znova spojí. Nový akord napísaný tesne pri ňom patrí k slabike za ním.
+function priradDiery(riadky, diery, znaky) {
+  for (const d of diery) { const x = (d.x0 + d.x1) / 2, y = (d.y0 + d.y1) / 2, h = d.y1 - d.y0; let naj = null;
+    for (const r of riadky) { const s = r.slova.reduce((a, b) => (Math.max(b.x0 - x, x - b.x1, 0) < Math.max(a.x0 - x, x - a.x1, 0) ? b : a)), m = Math.abs((s.y0 + s.y1) / 2 - y); if (m < h && (!naj || m < naj.m)) naj = { m, r }; }
+    if (naj) (naj.r.diery ??= []).push(d);
+    const k = znaky.filter((k) => k.za === undefined && Math.max(k.x0 - d.x1, d.x0 - k.x1) < h * 0.7 && y - (k.y0 + k.y1) / 2 > -h * 0.3 && y - (k.y0 + k.y1) / 2 < h * 2).sort((a, b) => Math.abs(a.x0 - d.x1) - Math.abs(b.x0 - d.x1))[0]; if (k) k.za = d.x1; }
+}
 
 // Každý znak patrí k najbližšiemu riadku textu pod ním. Rad znakov bez textu ostane ako samostatný riadok akordov.
 function pripojZnaky(riadky, znaky, stlpec) {
