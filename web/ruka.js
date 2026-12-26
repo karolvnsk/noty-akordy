@@ -8,7 +8,7 @@ export function znakyPera(platno) {
   const vv = z.map((k) => k.y1 - k.y0).sort((a, b) => a - b)[Math.floor(z.length * 0.75)] ?? 0; // výška bežného písmena bez bodiek
   for (let zmena = true; zmena;) { zmena = false;
     for (let i = 0; i < z.length && !zmena; i++) for (let j = i + 1; j < z.length; j++) { const a = z[i], b = z[j], dx = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1), dy = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
-      if (dx < v * 0.4 && dy < -Math.min(a.y1 - a.y0, b.y1 - b.y0) * 0.3 || dx < 0 && dy < v * 0.2 || dx < -Math.min(a.x1 - a.x0, b.x1 - b.x0) * 0.5 && dy < vv * 0.35 && Math.max(a.y1, b.y1) - Math.min(a.y0, b.y0) < vv * 1.4) { z[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), n: a.n + b.n }; z.splice(j, 1); zmena = true; break; } } }
+      if (dx < v * 0.4 && dy < -Math.min(a.y1 - a.y0, b.y1 - b.y0) * 0.3 || dx < 0 && dy < v * 0.2 && !(a.y1 - a.y0 > vv * 0.6 && b.y1 - b.y0 > vv * 0.6 && dy > -vv * 0.3) || dx < -Math.min(a.x1 - a.x0, b.x1 - b.x0) * 0.5 && dy < vv * 0.35 && Math.max(a.y1, b.y1) - Math.min(a.y0, b.y0) < vv * 1.4) { z[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), n: a.n + b.n }; z.splice(j, 1); zmena = true; break; } } }
   return z.filter((k) => k.y1 - k.y0 > v * 0.45).map((k) => ({ ...k, tvar: celyTvar(platno, k) }));
 }
 

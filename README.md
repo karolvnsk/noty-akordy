@@ -45,3 +45,5 @@ Skúška: `node nastroje/skuska-rukopisu.mjs <výstupy> <pravda.json>`
 Čierne akordy vytlačené v riadku ako horný index sa oddelia podľa toho, že stoja vyššie než spodok okolitých písmen. Slovo, ktoré akord rozdelil, sa znova spojí.
 
 Tlačené akordy, ktoré sú perom prečiarknuté a nahradené novými, sa vynechajú spolu so zátvorkami a poznámkami vpravo od textu. Pero sa tu oddeľuje po bodoch podľa vyhladenej farby, takže sa môže dotýkať tlače.
+
+Pero a ceruzka môžu byť na jednej strane naraz: najprv sa oddelí pero podľa farby, potom bledé ťahy ceruzky. Vsuvkové značky „V“ sa zmažú a akord dotýkajúci sa písmena sa odreže nad riadkom.

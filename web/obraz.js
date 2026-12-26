@@ -85,7 +85,7 @@ function oddelPero(platno, { modra, cervena }) {
 const nadTextom = (text, v) => (k) => { const y = (k.y0 + k.y1) / 2; return text.some((q) => { const m = (q.y0 + q.y1) / 2 - y; return m > v * 0.3 && m < v * 3.5; }); };
 
 // Ceruzka má podobnú farbu ako tlač, ale je výrazne bledšia. Hľadá sa len pri riadkoch textu, nie v okolí papiera.
-function oddelCeruzku(platno) {
+function oddelCeruzku(platno, pri = null, smer = null) {
   const w = platno.width, h = platno.height, vh = Math.max(h, w * 1.35), d = platno.getContext("2d").getImageData(0, 0, w, h).data, { cislo, zoznam } = tvary(platno, 190), hist = zoznam.map(() => null);
   for (const k of zoznam) { k.v = k.y1 - k.y0 + 1; k.s = k.x1 - k.x0 + 1; if (k.n > 4 && k.v < vh * 0.04 && k.s < w * 0.1) hist[k.id - 1] = new Uint32Array(256); }
   for (let i = 0; i < cislo.length; i++) if (cislo[i]) { const q = hist[cislo[i] - 1]; if (q) q[d[i * 4]]++; }
@@ -95,11 +95,12 @@ function oddelCeruzku(platno) {
   // riadky textu: tlačené písmeno má vedľa seba ďalšie
   const v = stred(tlac.map((k) => k.v)), rad = [...tlac].sort((a, b) => a.x0 - b.x0), text = rad.filter((k, i) => { for (let j = i + 1; j < rad.length && rad[j].x0 < k.x1 + v; j++) if (Math.min(k.y1, rad[j].y1) - Math.max(k.y0, rad[j].y0) > 0.4 * Math.min(k.v, rad[j].v)) return true; return false; }); if (text.length < 20) return null;
   const nad = nadTextom(text, v);
-  const blede = p.filter((k) => k.t >= 60 && k.v > v * 0.5 && k.v < v * 4 && nad(k)); if (blede.length < 3) return null;
-  if (p.filter((k) => k.t >= 40 && k.t < 60).length > blede.length * 0.3) return null; // bez jasnej hranice ide len o nerovnomernú tlač
+  if (smer) { const s = new Float64Array(zoznam.length + 1); for (let i = 0; i < cislo.length; i++) if (cislo[i] && hist[cislo[i] - 1]) s[cislo[i]] += smer(i); for (const k of vsetky) k.modre = s[k.id] / k.n > 0.012; } // slabší ťah pera
+  const TON = pri ? 46 : 60, blede = p.filter((k) => (k.t >= TON || k.modre && k.t >= 10 && !text.includes(k)) && k.v > v * 0.5 && k.v < v * (pri ? 2.2 : 4) && nad(k)); if (blede.length < 3) return null;
+  if (!pri && p.filter((k) => k.t >= 40 && k.t < 60).length > blede.length * 0.3) return null; // bez jasnej hranice ide len o nerovnomernú tlač
   for (const k of blede) k.pero = true;
   // drobné čiarky toho istého znaku (vodorovné ťahy v # a F), postupne od už nájdených častí
-  const okraj = v * 0.3; for (let kolo = 0; kolo < 3; kolo++) { const mam = vsetky.filter((k) => k.pero); let pribudlo = false; for (const k of vsetky) if (!k.pero && k.t >= 60 && k.v < v * 2 && mam.some((q) => Math.max(q.x0 - k.x1, k.x0 - q.x1) < okraj && (k.y0 + k.y1) / 2 > q.y0 - okraj && (k.y0 + k.y1) / 2 < q.y1 + okraj * 0.4)) k.pero = pribudlo = true; if (!pribudlo) break; }
+  const okraj = v * (pri ? 0.45 : 0.3); for (let kolo = 0; kolo < 3; kolo++) { const mam = [...vsetky.filter((k) => k.pero), ...(pri ?? [])]; let pribudlo = false; for (const k of vsetky) if (!k.pero && k.t >= (pri ? 24 : TON) && k.v < v * 2 && mam.some((q) => (k.t >= TON || k.y1 < q.y1 + okraj * 0.6 && k.x0 > q.x0) && Math.max(q.x0 - k.x1, k.x0 - q.x1) < okraj && (k.y0 + k.y1) / 2 > q.y0 - okraj && (k.y0 + k.y1) / 2 < q.y1 + okraj * 0.4)) k.pero = pribudlo = true; if (!pribudlo) break; }
   return { cislo, zoznam, v, sila: Math.min(2.2, 235 / (255 - stred(blede.map((k) => k.t)))), pocet: blede.length };
 }
 
@@ -181,6 +182,28 @@ function oddelPrepisane(p, { modra, cervena }, { v, sm, sc, um, uc }) {
 }
 
 // Každý bod sa presúva len raz. Presunie označené tvary (k.pero) z plátna na samostatné biele plátno. Bledé čiary pritom stmaví.
+// Akord, ktorý sa dotýka písmena pod sebou, tvorí s ním jeden tvar. Odreže sa tam, kam už susedné písmená nesiahajú.
+function odrezPresah(p, v) {
+  const w = p.width, h = p.height, c = p.getContext("2d"), z = c.getImageData(0, 0, w, h), d = z.data, { cislo, zoznam } = tvary(p, 190), pis = zoznam.filter((k) => k.n > 40 && k.y1 - k.y0 > v * 0.6 && k.y1 - k.y0 < v * 2.1 && k.x1 - k.x0 < v * 5); let zmena = false;
+  for (const k of zoznam) { const kv = k.y1 - k.y0; if (kv < v * 2.1 || kv > v * 5 || k.x1 - k.x0 > v * 5) continue;
+    const vedla = pis.filter((q) => q.x1 > k.x0 - v * 6 && q.x0 < k.x1 + v * 6 && q.y1 > k.y0 + v * 0.8 && q.y0 < k.y1 - v * 0.5); if (vedla.length < 4) continue;
+    const y1s = vedla.map((q) => q.y1), dole = stred(y1s), rad = vedla.filter((q) => Math.abs(q.y1 - dole) < v * 0.6); if (rad.length < 4) continue;
+    const hore = Math.min(...rad.map((q) => q.y0)) - 1; if (hore - k.y0 < v * 0.5) continue;
+    let n = 0; for (let y = k.y0; y < hore; y++) for (let x = k.x0; x <= k.x1; x++) if (cislo[y * w + x] === k.id) n++;
+    const cele = n < v * v * 0.25; // tenký zvyšok značky sa zmaže celý, akord sa len oddelí
+    for (let y = cele ? k.y0 - 1 : hore - 1; y <= hore; y++) for (let x = k.x0 - 1; x <= k.x1 + 1; x++) { const i = y * w + x; if (y < 0 || x < 0 || x >= w) continue; if (cele && cislo[i] && cislo[i] !== k.id) continue; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; zmena = true; } }
+  if (zmena) c.putImageData(z, 0, 0);
+}
+// Vsuvkové značky „V“ ceruzkou: vysoké bledé ťahy, ktoré môžu prechádzať aj cez text. Nie sú to akordy, preto sa zmažú.
+function zmazVsuvky(p, v) {
+  const w = p.width, h = p.height, c = p.getContext("2d"), z = c.getImageData(0, 0, w, h), d = z.data, q = novePlatno(w, h), qc = q.getContext("2d", { willReadFrequently: true }), n = qc.createImageData(w, h); n.data.fill(255);
+  for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) { const i = y * w + x, g = d[i * 4]; if (g >= 215) continue; let min = 255; for (let j = -3; j <= 3; j++) for (let l = -3; l <= 3; l++) { const e = d[(i + j * w + l) * 4]; if (e < min) min = e; } if (min >= 55) n.data[i * 4] = n.data[i * 4 + 1] = n.data[i * 4 + 2] = 0; }
+  qc.putImageData(n, 0, 0); const { cislo, zoznam } = tvary(q); q.width = 0; const zle = new Set(zoznam.filter((k) => k.y1 - k.y0 > v * 1.9 && k.y1 - k.y0 < v * 5 && k.x1 - k.x0 < v * 3 && k.n < (k.y1 - k.y0) * v * 0.8).map((k) => k.id));
+  // druhé rameno: šikmá čiara tesne pri zmazanej, ktorá nie je súčasťou slova (nemá vedľa seba iné bledé znaky)
+  const von = zoznam.filter((k) => zle.has(k.id)); for (const k of zoznam) { const kv = k.y1 - k.y0; if (zle.has(k.id) || k.n < 8 || !von.some((q) => k.x0 < q.x1 + v * 0.8 && k.x1 > q.x0 - v * 0.8 && k.y0 < q.y1 + v * 0.5 && k.y1 > q.y0 - v * 0.2)) continue;
+    if (!zoznam.some((q) => q !== k && !von.includes(q) && q.y1 - q.y0 > v * 0.35 && Math.min(q.y1, k.y1) - Math.max(q.y0, k.y0) > 0.5 * Math.min(kv, q.y1 - q.y0) && Math.max(q.x0 - k.x1, k.x0 - q.x1) < v * 0.6) && k.n < Math.max(kv, k.x1 - k.x0) * v * 0.3) zle.add(k.id); }
+  if (!zle.size) return; for (let i = 0; i < cislo.length; i++) if (zle.has(cislo[i])) for (let j = -1; j <= 1; j++) for (let l = -1; l <= 1; l++) { const e = (i + j * w + l) * 4; if (d[e] >= 55) d[e] = d[e + 1] = d[e + 2] = 255; } c.putImageData(z, 0, 0);
+}
 function vyberZnaky(platno, { cislo, zoznam, v, sila }) {
   const w = platno.width, h = platno.height, je = new Uint8Array(zoznam.length + 1), hotove = new Uint8Array(w * h); for (const k of zoznam) if (k.pero) je[k.id] = 1;
   const q = novePlatno(w, h), qc = q.getContext("2d", { willReadFrequently: true }), pc = platno.getContext("2d"), z = pc.getImageData(0, 0, w, h), n = qc.createImageData(w, h), R = Math.max(2, Math.round(v / 9)); n.data.fill(255);
@@ -237,6 +260,9 @@ export async function pripravStranu(blob) {
   let p = novePlatno(Math.round(W * k), Math.round(H * k)), c = p.getContext("2d", { willReadFrequently: true });
   c.fillStyle = "#fff"; c.fillRect(0, 0, p.width, p.height); c.imageSmoothingQuality = "high"; c.drawImage(o, 0, 0, p.width, p.height);
   const farby = vyrovnajTiene(p); const f = oddelPero(p, farby), t = oddelCeruzku(p), z = (!f || t && t.pocet >= f.pocet * 0.6 ? t : f); const skrt = f && z === f && oddelPrepisane(p, farby, f); let maska = skrt?.maska, pero = skrt ? skrt.pero : z && vyberZnaky(p, z);
+  if (f && z === f && !skrt) { // na strane môže byť pero aj ceruzka naraz
+    const pri = f.zoznam.filter((k) => k.pero), smer = (i) => (farby.modra[i] / 250 - f.sm) * f.um + (farby.cervena[i] / 250 - f.sc) * f.uc, c2 = oddelCeruzku(p, pri, smer); if (c2) { zmazVsuvky(p, c2.v); odrezPresah(p, c2.v); const c3 = oddelCeruzku(p, pri, smer); if (c3) { const q = vyberZnaky(p, c3), pc = pero.getContext("2d"); pc.globalCompositeOperation = "multiply"; pc.drawImage(q, 0, 0); pc.globalCompositeOperation = "source-over"; q.width = 0; } }
+  }
   const u = najdiUhol(p);
   const otoc = (z) => { const r = novePlatno(z.width, z.height), rc = r.getContext("2d", { willReadFrequently: true }); rc.fillStyle = "#fff"; rc.fillRect(0, 0, r.width, r.height); rc.translate(r.width / 2, r.height / 2); rc.rotate(-u * Math.PI / 180); rc.drawImage(z, -z.width / 2, -z.height / 2); rc.setTransform(1, 0, 0, 1, 0, 0); z.width = 0; return r; };
   if (Math.abs(u) >= 0.2) { p = otoc(p); pero &&= otoc(pero); maska &&= otoc(maska); }
