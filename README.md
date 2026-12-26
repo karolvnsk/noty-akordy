@@ -3,7 +3,7 @@
 Webová aplikácia pre telefón: odfotíš skladbu, prečíta sa priamo v prehliadači, opravíš ju, transponuješ a uložíš PDF. Nič neposiela na server.
 
 - **Akordy:** čítanie cez Tesseract.js, slovenský (H, B) aj anglický zápis, transpozícia, opravy, uložené skladby, PDF.
-- **Noty:** všetky hlasy v oboch osnovách, žalmy s recitačnými notami, transpozícia, opravy nôt, PDF a MusicXML. Text pod notami sa nečíta.
+- **Noty:** všetky hlasy v oboch osnovách, žalmy s recitačnými notami, transpozícia, text piesne pod notami, opravy nôt aj textu, PDF a MusicXML.
 
 Čítanie nôt stojí na [homr](https://github.com/liebharc/homr) a [homr-web](https://github.com/jymen/homr-web), preto má celá aplikácia licenciu **AGPL-3.0** (súbor LICENSE).
 
