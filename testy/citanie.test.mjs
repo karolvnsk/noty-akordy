@@ -1,0 +1,15 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import { hlasuj, kopie } from "../web/hlasuj.js"; import { bezOpakovania, zlozSlohy } from "../web/text-not.js";
+const nota = (vyska, dlzka = "4") => ({ os: 0, vyska, alter: 0, dlzka }), cit = (...v) => ({ casti: [[0]], kluc: ["G2"], tonina: 0, bezNoziciek: false, stlpce: v.map((x) => ({ noty: [nota(...[x].flat())] })) });
+const vysky = (s) => s.stlpce.filter((c) => c.noty).map((c) => c.noty.map((n) => n.vyska).join("+")).join(" ");
+test("väčšina opraví zle prečítanú výšku", () => assert.equal(vysky(hlasuj([cit(30, 35, 32), cit(30, 31, 32), cit(30, 31, 32)])), "30 31 32"));
+test("väčšina opraví dĺžku", () => assert.equal(hlasuj([cit(30, [31, "8"]), cit(30, 31), cit(30, 31)]).stlpce.filter((c) => c.noty)[1].noty[0].dlzka, "4"));
+test("notu, ktorú videlo len jedno čítanie, vynechá", () => assert.equal(vysky(hlasuj([cit(30, 31, 32), cit(30, 32), cit(30, 32)])), "30 32"));
+test("chýbajúcu notu doplní", () => assert.equal(vysky(hlasuj([cit(30, 32), cit(30, 31, 32), cit(30, 31, 32)])), "30 31 32"));
+const stvrte = (n) => Array(n).fill(30), takt4 = (...prvy) => ({ ...cit(), stlpce: [stvrte(4), prvy, stvrte(4), stvrte(4)].flatMap((t) => [...cit(...t).stlpce, { ciara: "barline" }]) });
+test("takt so zlým počtom dôb opraví podľa čítania, v ktorom doby sedia", () => assert.equal(vysky(hlasuj([takt4(31, 32, 33, [34, "8"], [35, "8"]), takt4(31, 32, 33, 34, [35, "8"]), takt4(31, 32, 33, 34, [35, "8"])])), vysky(takt4(31, 32, 33, 34, 35))));
+test("oprava dôb zmení aj dĺžku", () => assert.equal(hlasuj([takt4(31, 32, 33, [34, "8"], [35, "8"]), takt4(31, 32, 33, 34, [35, "8"]), takt4(31, 32, 33, 34, [35, "8"])]).stlpce.filter((c) => c.noty)[7].noty[0].dlzka, "8"));
+test("kópie: prvá je pôvodná, veľkosť sa nemení", () => { const o = { w: 40, h: 20, d: new Uint8Array(800).fill(255) }; o.d[10 * 40 + 20] = 0; const k = kopie(o); assert.equal(k.length, 3); assert.equal(k[0], o.d); assert.ok(k.every((x) => x.length === 800)); assert.equal(k[2][16 * 40 + 29], 0); });
+const r = (t) => t.split(" ").map((text) => ({ text, istota: 95 }));
+test("slohy: každá na svojom riadku, pokračovanie sa pripojí", () => assert.deepEqual(zlozSlohy([r("3. Dlhý prvý riadok slohy,"), r("ktorý pokračuje ďalej."), r("4. Ďalšia ____ * sloha má text. — R.")]), ["3. Dlhý prvý riadok slohy, ktorý pokračuje ďalej.", "4. Ďalšia * sloha má text. — R."]));
+test("sloha, ktorá je celá pod notami, sa nezopakuje", () => { const s = [{ stlpce: ["1. Prvá", "sloha", "má dosť", "dlhý text", "pod no-", "tami."].map((t) => ({ noty: [nota(30)], text: { os: 0, r: [t] } })) }]; assert.deepEqual(bezOpakovania(["1. Prvá sloha má dosť dlhý text pod notami. — R.", "2. Druhá sloha pod notami vôbec nie je. — R."], s), ["2. Druhá sloha pod notami vôbec nie je. — R."]); });

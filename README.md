@@ -48,3 +48,5 @@ Skúška: `node nastroje/skuska-rukopisu.mjs <výstupy> <pravda.json>`
 Tlačené akordy, ktoré sú perom prečiarknuté a nahradené novými, sa vynechajú spolu so zátvorkami a poznámkami vpravo od textu. Pero sa tu oddeľuje po bodoch podľa vyhladenej farby, takže sa môže dotýkať tlače.
 
 Pero a ceruzka môžu byť na jednej strane naraz: najprv sa oddelí pero podľa farby, potom bledé ťahy ceruzky. Vsuvkové značky „V“ sa zmažú a akord dotýkajúci sa písmena sa odreže nad riadkom.
+
+Každý riadok nôt sa číta trikrát z mierne upravených kópií a o rozdieloch rozhoduje väčšina (`web/hlasuj.js`). Slohy vytlačené bez nôt pod poslednou osnovou číta Tesseract.js.

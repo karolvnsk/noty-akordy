@@ -85,7 +85,7 @@ function hladaj(o, PRAH) {
   von.sort((a, b) => a.y((a.x0 + a.x1) / 2)[2] - b.y((b.x0 + b.x1) / 2)[2]);
   const ms = median(von.map((q) => q.s)); for (let i = von.length - 1; i >= 0; i--) if (von.length > 2 && (von[i].s > ms * 1.7 || von[i].s < ms * 0.5)) von.splice(i, 1);
   // presvitajúca osnova je bledá a prekrýva sa so skutočnou: nechá sa dlhšia
-  return von.filter((a, i) => !von.some((b, j) => j !== i && b.x1 - b.x0 > a.x1 - a.x0 && Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.abs(a.y((a.x0 + a.x1) / 2)[2] - b.y((a.x0 + a.x1) / 2)[2]) < b.s * 4));
+  return von.filter((a, i) => !von.some((b, j) => j !== i && (b.x1 - b.x0 > a.x1 - a.x0 || (b.x1 - b.x0 === a.x1 - a.x0 && j < i)) && Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.abs(a.y((a.x0 + a.x1) / 2)[2] - b.y((a.x0 + a.x1) / 2)[2]) < b.s * 4));
 }
 
 const dlzka = (v) => v.reduce((a, q) => a + q.x1 - q.x0, 0);
