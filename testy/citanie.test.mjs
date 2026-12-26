@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { hlasuj, kopie } from "../web/hlasuj.js"; import { bezOpakovania, zlozSlohy } from "../web/text-not.js";
+import { hlasuj, kopie } from "../web/hlasuj.js"; import { bezOpakovania, osnovaSloh, zlozSlohy } from "../web/text-not.js";
 const nota = (vyska, dlzka = "4") => ({ os: 0, vyska, alter: 0, dlzka }), cit = (...v) => ({ casti: [[0]], kluc: ["G2"], tonina: 0, bezNoziciek: false, stlpce: v.map((x) => ({ noty: [nota(...[x].flat())] })) });
 const vysky = (s) => s.stlpce.filter((c) => c.noty).map((c) => c.noty.map((n) => n.vyska).join("+")).join(" ");
 test("väčšina opraví zle prečítanú výšku", () => assert.equal(vysky(hlasuj([cit(30, 35, 32), cit(30, 31, 32), cit(30, 31, 32)])), "30 31 32"));
@@ -13,3 +13,5 @@ test("kópie: prvá je pôvodná, veľkosť sa nemení", () => { const o = { w: 
 const r = (t) => t.split(" ").map((text) => ({ text, istota: 95 }));
 test("slohy: každá na svojom riadku, pokračovanie sa pripojí", () => assert.deepEqual(zlozSlohy([r("3. Dlhý prvý riadok slohy,"), r("ktorý pokračuje ďalej."), r("4. Ďalšia ____ * sloha má text. — R.")]), ["3. Dlhý prvý riadok slohy, ktorý pokračuje ďalej.", "4. Ďalšia * sloha má text. — R."]));
 test("sloha, ktorá je celá pod notami, sa nezopakuje", () => { const s = [{ stlpce: ["1. Prvá", "sloha", "má dosť", "dlhý text", "pod no-", "tami."].map((t) => ({ noty: [nota(30)], text: { os: 0, r: [t] } })) }]; assert.deepEqual(bezOpakovania(["1. Prvá sloha má dosť dlhý text pod notami. — R.", "2. Druhá sloha pod notami vôbec nie je. — R."], s), ["2. Druhá sloha pod notami vôbec nie je. — R."]); });
+test("slohy sú pod hlavnou osnovou, nie pod malou ukážkou vľavo", () => { const a = { x0: 390, x1: 1400 }, b = { x0: 90, x1: 380 }; assert.equal(osnovaSloh([a, b]), a); const c = { x0: 390, x1: 700 }; assert.equal(osnovaSloh([a, c]), c); });
+test("zle prečítané číslo slohy sa opraví", () => assert.deepEqual(zlozSlohy([r("A. Lebo táto sloha má číslo štyri.")]), ["4. Lebo táto sloha má číslo štyri."]));

@@ -30,13 +30,13 @@ export function najdiHlavicky(v, odX = 0) {
 }
 
 /** Drobné noty na konci pomlčky v speve žalmu: osamelá plná bodka v osnove. */
-export function maleNoty(v, odX, doX) {
-  const { w, h, d } = v.obraz, s = v.s, top = v.ciary[0], von = [], T = Math.max(1, Math.round(s * 0.13)), tma = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[y * w + x] < PRAH;
+export function maleNoty(v, odX, doX, pod = []) { // nad plnou notou druhého hlasu (pod) stačí aj menej zreteľná bodka
+  const { w, h, d } = v.obraz, s = v.s, top = v.ciary[0], von = [], T = Math.max(1.3, s * 0.14), tma = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[y * w + x] < PRAH;
   const naC = (y) => { const k = (y - top) / s; return k > -0.3 && k < 4.3 && Math.abs(k - Math.round(k)) * s <= T; };
   const plne = (x0, x1, y0, y1, bezC) => { let n = 0, c = 0; for (let y = Math.round(y0); y <= y1; y++) for (let x = Math.round(x0); x <= x1; x++) { if (bezC && naC(y)) continue; c++; n += tma(x, y); } return c ? n / c : 0; };
-  for (let q = -1; q <= 9; q++) for (let x = Math.round(odX); x < doX; x++) { const y = top + q * s / 2, r = s * 0.24; if (plne(x - r, x + r, y - r, y + r) < 0.93) continue;
-    if (plne(x - s * 0.6, x + s * 0.6, y - s * 0.95, y - s * 0.5, true) > 0.1 || plne(x - s * 0.6, x + s * 0.6, y + s * 0.5, y + s * 0.95, true) > 0.1 || plne(x + s * 0.62, x + s * 1.2, y - s * 0.5, y + s * 0.5, true) > 0.12) continue;
-    const p = von.at(-1), sk = plne(x - s * 0.33, x + s * 0.33, y - s * 0.26, y + s * 0.26); if (p && Math.abs(p.x - x) < s) { if (sk > p.sk0) Object.assign(p, { x, y, q, sk0: sk }); } else von.push({ x, y, os: 0, q, typ: "plna", sk: 0.94, sk0: sk, mala: true }); }
+  for (let q = -1; q <= 9; q++) for (let x = Math.round(odX); x < doX; x++) { const y = top + q * s / 2, r = s * 0.24, nad = pod.some((h) => Math.abs(h.x - x) < s * 0.5 && h.q - q >= 3 && h.q - q <= 5); if (plne(x - r, x + r, y - r, y + r) < (nad ? 0.8 : 0.93)) continue;
+    if (plne(x - s * 0.6, x + s * 0.6, y - s * 0.95, y - s * 0.5, true) > 0.1 || plne(x - s * 0.6, x + s * 0.6, y + s * 0.5, y + s * (nad ? 0.75 : 0.95), true) > (nad ? 0.2 : 0.1) || plne(x + s * 0.62, x + s * 1.2, y - s * 0.5, y + s * 0.5, true) > 0.12) continue;
+    const p = von.at(-1), sk = plne(x - s * 0.33, x + s * 0.33, y - s * 0.26, y + s * 0.26); if (p && Math.abs(p.x - x) < s) { if (sk > p.sk0) Object.assign(p, { x, y, q, sk0: sk, nad }); } else von.push({ x, y, os: 0, q, typ: "plna", sk: 0.94, sk0: sk, mala: true, nad }); }
   return von;
 }
 

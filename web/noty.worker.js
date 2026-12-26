@@ -3,7 +3,7 @@ import { narovnaj, vyrovnaj, vystrihni, zoskup } from "./osnovy.js";
 import { upravZnacky } from "./znacky.js";
 import { zluc } from "./zluc.js";
 import { kopie, spojCitania } from "./hlasuj.js";
-import { pasSloh, pasyTextu, priradText } from "./text-not.js";
+import { osnovaSloh, pasSloh, pasyTextu, priradText } from "./text-not.js";
 import { spojSustavy, zlozSustavu } from "./partitura.js";
 
 const PRACA = {
@@ -13,7 +13,7 @@ const PRACA = {
     x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = "high"; x.drawImage(b, 0, 0, c.width, c.height); b.close();
     const q = x.getImageData(0, 0, c.width, c.height).data, d = new Uint8Array(c.width * c.height); for (let a = 0; a < d.length; a++) d[a] = (q[a * 4] * 77 + q[a * 4 + 1] * 150 + q[a * 4 + 2] * 29) >> 8; const obr = { w: c.width, h: c.height, d }; c.width = c.height = 1;
     const n = narovnaj(vyrovnaj(obr)), riadky = [], pasy = []; zoskup(n.obr, n.osnovy).forEach((s, sustava) => { const f = s.flat(), i = n.osnovy.indexOf(f[0]); for (const p of pasyTextu(n.obr, f, n.osnovy[i - 1], n.osnovy[i + f.length])) pasy.push({ sustava, ...p }); for (const cast of s) { const v = vystrihni(n.obr, cast, n.osnovy); riadky.push({ sustava, osnov: cast.length, okraj: cast[0].x1 >= n.obr.w - 6, v, zn: upravZnacky(v) }); } });
-    const posl = n.osnovy.at(-1), sl = posl && riadky.length ? pasSloh(n.obr, posl, riadky.at(-1).osnov === 1 && riadky.filter((r) => r.sustava === riadky.at(-1).sustava).length === 1) : null; if (sl) pasy.push({ sustava: -1, ...sl });
+    const posl = n.osnovy.length ? osnovaSloh(n.osnovy) : null, jej = zoskup(n.obr, n.osnovy).find((q) => q.flat().includes(posl)), sl = posl && riadky.length ? pasSloh(n.obr, posl, jej?.flat().length === 1) : null; if (sl) pasy.push({ sustava: -1, ...sl });
     for (const r of riadky) r.kopie = kopie(r.v.obraz); return { riadky, pasy, uhol: n.uhol };
   },
   /** Výrezy a znaky z modelu -> sekcie skladby. */
