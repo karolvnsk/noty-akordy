@@ -21,10 +21,14 @@ export async function precitajAkordy(fotky, hlas = () => {}) {
     for (const [n, f] of fotky.entries()) {
       if (!(f instanceof Blob)) { vsetky.push(...f.map((x) => ({ ...x, stlpec: `${n}.${x.stlpec}` }))); continue; }
       hlas("Pripravujem fotku"); const platna = await pripravStranu(f);
-      for (const [s, { text: platno, pero }] of platna.entries()) {
+      for (const [s, { text: platno, pero, horne }] of platna.entries()) {
         cast = fotky.length > 1 ? `Čítam stranu ${n + 1} z ${fotky.length}` : "Čítam stranu";
         let znaky = null;
-        if (pero) { hlas("Hľadám akordy písané perom"); const z = znakyPera(pero); const tlac = await suTlacene(w, pero, z); if (tlac && vRiadku(platno, z)) { await precitajTlac(w, pero, z, tlac); znaky = z; } else if (tlac) { const c = platno.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; c.drawImage(pero, 0, 0); c.globalCompositeOperation = "source-over"; } else znaky = z.map((k) => ({ ...k, nahlad: nahladZnaku(pero, k) })); pero.width = 0; }
+        const vrat = (zoznam) => { const c = platno.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; for (const k of zoznam) c.drawImage(pero, k.x0 - 3, k.y0 - 3, k.x1 - k.x0 + 7, k.y1 - k.y0 + 7, k.x0 - 3, k.y0 - 3, k.x1 - k.x0 + 7, k.y1 - k.y0 + 7); c.globalCompositeOperation = "source-over"; };
+        if (pero && horne) { // akordy v hornom indexe: čo sa nedá prečítať ako akord, vráti sa do textu
+          hlas("Čítam akordy v riadku"); const z = znakyPera(pero), slova = await citajPero(w, pero); await precitajTlac(w, pero, z, slova);
+          const dobre = z.filter((k) => /^[A-H]/.test(k.tlac) && jeAkord(k.tlac)), ine = z.filter((k) => !dobre.includes(k)); if (dobre.length >= 3 && dobre.length >= z.length * 0.5) { znaky = dobre; vrat(ine); } else vrat(z); pero.width = 0;
+        } else if (pero) { hlas("Hľadám akordy písané perom"); const z = znakyPera(pero); const tlac = await suTlacene(w, pero, z); if (tlac && vRiadku(platno, z)) { await precitajTlac(w, pero, z, tlac); znaky = z; } else if (tlac) vrat([{ x0: 3, y0: 3, x1: pero.width - 4, y1: pero.height - 4 }]); else znaky = z.map((k) => ({ ...k, nahlad: nahladZnaku(pero, k) })); pero.width = 0; }
         await w.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1", tessedit_char_whitelist: "" });
         const { data } = await w.recognize(platno, {}, { blocks: true, text: false });
         const riadky = riadkyZ(data).map((l) => ({ stlpec: `${n}.${s}`, bbox: l.bbox, istota: l.confidence, slova: l.words.map((x) => naSlovo(x)) }));
@@ -69,11 +73,15 @@ async function spresni(w, platno, r) {
   if (nove.length && jeAkordovy(nove) && podielAkordov(nove) >= podiel) r.slova = nove;
 }
 
+async function citajPero(w, pero) {
+  await w.setParameters({ tessedit_pageseg_mode: "6", tessedit_char_whitelist: AKORDOVE_ZNAKY, preserve_interword_spaces: "1" });
+  const { data } = await w.recognize(pero, {}, { blocks: true }); return data.blocks.flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
+}
+
 // Farebne vytlačené akordy (napríklad modré) sa čítajú ako tlač. Tlač prečíta Tesseract po celých riadkoch s istotou, rukopis nie.
 async function suTlacene(w, pero, znaky) {
   if (!znaky.length) return [];
-  await w.setParameters({ tessedit_pageseg_mode: "6", tessedit_char_whitelist: AKORDOVE_ZNAKY, preserve_interword_spaces: "1" });
-  const { data } = await w.recognize(pero, {}, { blocks: true }), slova = data.blocks.flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
+  const slova = await citajPero(w, pero);
   const iste = slova.filter((s) => s.confidence >= 70 && /^[A-H]/.test(s.text) && jeAkord(opravAkord(s.text))), kryte = znaky.filter((k) => iste.some((s) => { const x = (k.x0 + k.x1) / 2, y = (k.y0 + k.y1) / 2; return x >= s.bbox.x0 && x <= s.bbox.x1 && y >= s.bbox.y0 && y <= s.bbox.y1; }));
   if (kryte.length >= znaky.length * 0.4) return iste;
   // odhad pre obrazovku s otázkami
