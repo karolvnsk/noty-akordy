@@ -1,5 +1,6 @@
 // Riadi čítanie: naraz beží vždy len jeden worker a po práci sa celý ukončí.
 const NAZOV = { vyrezy: "Hľadám osnovy", encoder: "Čítam riadky", decoder: "Rozpoznávam noty", spoj: "Kontrolujem noty" };
+import { precitajText } from "./text-not.js";
 const MODELY = new Set(["encoder", "decoder"]);
 
 function krok(rola, vstup, hlas, denik) {
@@ -22,9 +23,12 @@ function krok(rola, vstup, hlas, denik) {
 export async function precitaj(obrazok, hlas = () => {}) {
   const denik = [], t0 = performance.now(), rob = (rola, vstup) => krok(rola, vstup, hlas, denik);
   try {
-    const { riadky, uhol } = await rob("vyrezy", { obrazok }); if (!riadky.length) throw Object.assign(new Error("Na strane som nenašiel notové osnovy."), { kod: "no-staffs", rola: "vyrezy" });
+    const { riadky, pasy, uhol } = await rob("vyrezy", { obrazok }); if (!riadky.length) throw Object.assign(new Error("Na strane som nenašiel notové osnovy."), { kod: "no-staffs", rola: "vyrezy" });
     const kontexty = await rob("encoder", { platna: riadky.map((r) => ({ kind: "gray", width: r.v.obraz.w, height: r.v.obraz.h, data: r.v.obraz.d })) });
-    const symboly = await rob("decoder", { kontexty }), sekcie = await rob("spoj", { riadky, symboly });
+    const symboly = await rob("decoder", { kontexty }), tt = performance.now(); let texty = [];
+    try { const r = await precitajText(pasy, hlas); texty = pasy.map(({ sustava, os, kde }, i) => ({ sustava, os, kde, riadky: r[i] })); } catch (e) { console.warn(e); denik.push({ rola: "text", chyba: String(e?.message ?? e) }); } // bez textu sú noty stále použiteľné
+    denik.push({ rola: "text", sekund: +((performance.now() - tt) / 1000).toFixed(1) });
+    const sekcie = await rob("spoj", { riadky, symboly, texty });
     denik.push({ rola: "spolu", sekund: +((performance.now() - t0) / 1000).toFixed(1) });
     return { sekcie, uhol, denik };
   } catch (e) { throw Object.assign(e, { denik }); }

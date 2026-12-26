@@ -16,7 +16,7 @@ export async function zaloha() {
   return new Blob([JSON.stringify({ druh: "noty-akordy", verzia: 1, skladby: s, pismo: await pismo() })], { type: "application/json" });
 }
 const cele = Number.isInteger, dobreNoty = (x) => cele(x.posun) && Array.isArray(x.sekcie) && x.sekcie.every((s) => cele(s.tonina) && Array.isArray(s.casti) && s.casti.every((c) => Array.isArray(c) && c.every(cele)) && Array.isArray(s.kluc) && s.kluc.every((k) => /^[A-G][1-5]$/.test(k)) && Array.isArray(s.stlpce)
-  && s.stlpce.every((c) => c.noty ? Array.isArray(c.noty) && c.noty.every((n) => /^n\d+$/.test(n.id) && cele(n.os) && cele(n.vyska) && cele(n.alter) && /^(x|\d+G?\.*)$/.test(n.dlzka)) : true));
+  && s.stlpce.every((c) => (!c.text || (cele(c.text.os) && Array.isArray(c.text.r) && c.text.r.every((t) => typeof t === "string"))) && c.noty ? Array.isArray(c.noty) && c.noty.every((n) => /^n\d+$/.test(n.id) && cele(n.os) && cele(n.vyska) && cele(n.alter) && /^(x|\d+G?\.*)$/.test(n.dlzka)) : true));
 export async function obnov(subor) {
   const d = JSON.parse(await subor.text()); if (d.druh !== "noty-akordy" || !Array.isArray(d.skladby)) throw new Error("iný súbor");
   const nove = []; for (const x of d.skladby) {

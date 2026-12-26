@@ -42,10 +42,10 @@ export function zluc(v, zn, symboly) {
   const jedna = osnov === 1 && bezNoziciek; // samotný spev žalmu: obraz je spoľahlivejší než model
   if (jedna) {
     const cisté = hl.filter((h) => h.recit || (h.sk > 0.88 && !hl.some((r) => r.recit && Math.abs(r.x - h.x) < s * 2.1)));
-    const zvysok = st.filter((c) => c.ciara || c.takt); const rad = []; for (const h of cisté) { const p = rad.at(-1); if (p && h.x - p.h.x < s * 0.9) { if (h.recit || h.sk > p.h.sk) rad[rad.length - 1] = zHlavicky(h); } else rad.push(zHlavicky(h)); }
+    const zvysok = st.filter((c) => c.ciara || c.takt); const rad = []; for (const h of cisté) { const p = rad.at(-1); if (p && h.x - p.h.x < s * 0.9 && !h.recit && !p.h.recit && h.typ === "plna" && p.h.typ === "plna" && Math.abs(h.q - p.h.q) >= 2 && Math.abs(h.q - p.h.q) <= 7) (p.dalsie ??= []).push(zHlavicky(h)); else if (p && h.x - p.h.x < s * 0.9) { if (h.recit || h.sk > p.h.sk) rad[rad.length - 1] = zHlavicky(h); } else rad.push(zHlavicky(h)); }
     // taktové čiary ostanú tam, kde ich model dal (podľa poradia nôt)
     if (rad.length >= n * 0.6) { const xCiary = []; let i = 0; for (const c of st) { if (c.noty) i++; else if (c.ciara) { const g = ev[i - 1] && par.get(ev[i - 1]); xCiary.push([c, i >= n ? 1e9 : g ? g.at(-1).x + 1 : 0]); } }
-      const novy = rad.map((q) => ({ noty: [{ ...q, neiste: !q.h.recit && q.h.sk < 0.93 }], x: q.h.x })); for (const [c, x] of xCiary) { const k = novy.findIndex((z) => z.x > x); if (x) novy.splice(k < 0 ? novy.length : k, 0, c); } st.length = 0; st.push(...zvysok.filter((c) => c.takt), ...novy); }
+      const novy = rad.map((q) => ({ noty: [q, ...(q.dalsie ?? [])].map(({ dalsie, ...z }) => ({ ...z, neiste: !z.h.recit && z.h.sk < 0.93 })), x: q.h.x })); for (const [c, x] of xCiary) { const k = novy.findIndex((z) => z.x > x); if (x) novy.splice(k < 0 ? novy.length : k, 0, c); } st.length = 0; st.push(...zvysok.filter((c) => c.takt), ...novy); }
   } else {
     for (const [c, g] of par) { const z = [...g];
       for (const q of c.noty) { if (q.pomlcka) continue; const i = z.findIndex((h) => h.os === q.os && h.q === qZ(q)); if (i >= 0) q.h = z.splice(i, 1)[0]; }
