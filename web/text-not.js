@@ -14,7 +14,7 @@ export function osnovaSloh(osnovy) {
   return osnovy.at(-1);
 }
 /** Text pod poslednou osnovou strany: slohy vytlačené bez nôt. sama = posledná sústava má jednu osnovu a jej text je hneď pod ňou. */
-export function pasSloh(o, vz, sama) { const po = Math.min(70, (o.h - vz.y((vz.x0 + vz.x1) / 2)[4]) / vz.s - 0.5); return pas(o, 0, "slohy", vz, sama ? 8 : 1, po); }
+export function pasSloh(o, vz, sama) { const po = Math.min(120, (o.h - vz.y((vz.x0 + vz.x1) / 2)[4]) / vz.s - 0.5); return pas(o, 0, "slohy", vz, sama ? 8 : 1, po); }
 
 /** Pásy s textom jednej sústavy. sus = osnovy zhora nadol, pred a za = susedné osnovy na strane. */
 export function pasyTextu(o, sus, pred, za) {
@@ -44,7 +44,8 @@ function ocisti(d, w, h, s, slohy) {
   const m = new Uint8Array(w * h), zas = []; for (let z = 0; z < m.length; z++) { if (m[z] || d[z] >= PRAH) continue; m[z] = 1; zas.push(z); const b = []; let x0 = w, x1 = 0, y0 = h, y1 = 0;
     while (zas.length) { const p = zas.pop(), x = p % w, y = (p - x) / w; b.push(p); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) { const X = x + f, Y = y + e; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const q = Y * w + X; if (!m[q] && d[q] < PRAH) { m[q] = 1; zas.push(q); } } }
     const si = x1 - x0 + 1, vy = y1 - y0 + 1, tah = b.length / Math.hypot(si, vy); // v slohách sa mažú aj šikmé čiarky a oblúčiky pod slabikami a hrubé zvislé značky; písmo tam býva väčšie
-    if (vy > s * (slohy ? 4 : 2.7) || (vy > s * 1.9 && si < s * 0.35) || (si > s * 1.05 && vy < s * 0.75) || si > s * 7 || (slohy && (x0 <= 1 || (si > s * 1.05 && si > vy * 1.4 && tah < s * 0.36) || (vy > s * 1.5 && vy > si * 2.6 && b.length > si * vy * 0.8)))) for (const p of b) for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) { const q = p + e * w + f; if (q >= 0 && q < d.length) d[q] = 255; } }
+    let rovna = false; if (slohy && si > s * 1.05 && si > vy * 1.4) { let sx = 0, sy = 0, xx = 0, xy = 0; for (const p of b) { const x = p % w, y = (p - x) / w; sx += x; sy += y; xx += x * x; xy += x * y; } const n = b.length, k = (n * xy - sx * sy) / (n * xx - sx * sx || 1), q = (sy - k * sx) / n; rovna = b.every((p) => { const x = p % w; return Math.abs((p - x) / w - k * x - q) < s * 0.36; }); } // rovná čiarka, písmeno je vyššie
+    if (rovna || vy > s * (slohy ? 4 : 2.7) || (vy > s * 1.9 && si < s * 0.35) || (si > s * 1.05 && vy < s * 0.75) || si > s * 7 || (slohy && (x0 <= 1 || (si > s * 1.05 && si > vy * 1.4 && tah < s * 0.36) || (vy > s * 1.5 && vy > si * 2.6 && b.length > si * vy * 0.8)))) for (const p of b) for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) { const q = p + e * w + f; if (q >= 0 && q < d.length) d[q] = 255; } }
 }
 
 /** Slabiky z jedného riadka textu: [{ t, x0, x1 }]. Rozdelené slovo má na konci slabiky spojovník. */
@@ -57,11 +58,20 @@ const jeText = (slova) => { const t = slova.map((w) => w.text).join(" "), pism =
 
 /** Riadky textu -> slohy, každá na jednom riadku. Pokračovanie slohy sa pripojí k predošlému riadku. */
 export function zlozSlohy(riadky) {
-  const von = []; for (const r of riadky) { const w = r.filter((z, i) => !/^[_|lI!¦—–.:;,„“"'‚‘’-]+$/.test(z.text) && (/^\d{1,2}[.,]?$/.test(z.text) && r.indexOf(z) < 2 || !(z.istota < 40 && z.text.length < 3))), t = w.map((z) => z.text).join(" ").replace(/_+/g, " ").replace(/\s+/g, " ").replace(/^[1l\]]{1,2}[\]l]?\.(?= )/, "1.").replace(/ Ť(?= |$)/g, " +").replace(/^[^\p{L}\d„]+(?=\d{1,2}[.,])/u, "").replace(/^S\.(?= )/, "5.").replace(/^(\d{1,2}) (?=\p{Lu})/u, "$1. ").replace(/^[Aa]\.(?= \p{Lu})/u, "4.").replace(/([,.])[l!|]+(?= |$)/g, "$1").replace(/ \.(?=\p{L})/gu, " ").trim(); if (!w.length || !jeText(w)) continue; const nova = /^(\p{L}+: ?)?\d{1,2}\s?[.,]/u.test(t);
+  const von = []; for (const r of riadky) { const w = r.filter((z, i) => !/^[_|lI!¦—–.:;,„“"'‚‘’-]+$/.test(z.text) && (/^\d{1,2}[.,]?$/.test(z.text) && r.indexOf(z) < 2 || !(z.istota < 40 && z.text.length < 3))), t = w.map((z) => z.text).join(" ").replace(/_+/g, " ").replace(/\s+/g, " ").replace(/^[1l\]]{1,2}[\]l]?\.(?= )/, "1.").replace(/ Ť(?= |$)/g, " +").replace(/^[^\p{L}\d„]+(?=\d{1,2}[.,])/u, "").replace(/^S\.(?= )/, "5.").replace(/^(\d{1,2}) (?=\p{Lu})/u, "$1. ").replace(/^[Aa]\.(?= \p{Lu})/u, "4.").replace(/([,.])[l!|]+(?= |$)/g, "$1").replace(/(\p{Ll})[\]|](?= |$)/gu, "$1").replace(/(^| )J(?=zr)/g, "$1I").replace(/ \.(?=\p{L})/gu, " ").trim(); if (!w.length || !jeText(w)) continue; const nova = /^(\p{L}+: ?)?\d{1,2}\s?[.,]/u.test(t);
     if (nova || !von.length || / R\.$/.test(von.at(-1))) von.push(t.replace(/^(\d{1,2})\s?[.,]\s*/, "$1. ").replace(/([.!?“"]) ?[.—– -]*RR?\.?$/, "$1 — R.")); else von[von.length - 1] += (/\p{L}-$/u.test(von.at(-1)) ? "" : " ") + t; }
   return von;
 }
 
+/** Bodkočiarku číta Tesseract ako čiarku. Rozhodne bodka nad ňou v obraze. */
+function bodkociarka(p, o, z) {
+  const g = z.symbols?.at(-1); if (!g || g.text !== "," || !z.text.endsWith(",") || z.text.length < 3) return z.text;
+  const tma = (x, y) => x >= 0 && y >= 0 && x < p.w && y < p.h && p.d[y * p.w + x] < PRAH, dno = Math.round(z.bbox.y1 - o + p.s * 0.2), stlp = (x) => { for (let y = dno; y > dno - p.s * 2.4; y--) if (tma(x, y)) return true; return false; }, useky = []; let zac = null;
+  let x1 = Math.round(z.bbox.x1 - o + 2); for (let i = 0; i < p.s * 0.8 && !stlp(x1); i++) x1--; let x0 = x1; while (x1 - x0 < p.s && stlp(x0 - 1)) x0--; if (x1 - x0 > p.s * 0.55) return z.text;
+  for (let y = dno; y > dno - p.s * 2.4; y--) { let t = 0; for (let x = x0; x <= x1; x++) t += tma(x, y); if (t && zac === null) zac = y; else if (!t && zac !== null) { useky.push([y + 1, zac]); zac = null; } } if (zac !== null) return z.text;
+  useky.splice(0, useky.length, ...useky.filter(([a, b]) => b - a >= p.s * 0.06)); const m = useky.length === 2 && useky[0][0] - useky[1][1], bodka = useky[1] && useky[1][1] - useky[1][0] + 1;
+  return m > p.s * 0.12 && m < p.s * 0.9 && bodka > p.s * 0.1 && bodka < p.s * 0.45 ? z.text.slice(0, -1) + ";" : z.text;
+}
 /** Prečíta pásy. Vráti ku každému riadky [[{ t, x0, x1 }]] v súradniciach strany. */
 export async function precitajText(pasy, hlas = () => {}) {
   const LIB = new URL("./lib/tesseract/", import.meta.url).href, { default: T } = await import("./lib/tesseract/tesseract.esm.min.js");
@@ -76,10 +86,10 @@ export async function precitajText(pasy, hlas = () => {}) {
         // „5.“ uprostred riadka za medzerou: slohy sú vytlačené v stĺpcoch vedľa seba
         const zac = r.flatMap((l) => l.words.filter((z, i) => i > 1 && /^\d{1,2}\.\p{L}*$/u.test(z.text) && z.bbox.x0 > c.width * 0.2 && z.bbox.x0 - l.words[i - 1].bbox.x1 > p.s * 0.6 && l.words.length - i > 2).map((z) => z.bbox.x0 - p.s * 1.5)).sort((a, b) => a - b).filter((x, i, a) => !i || x - a[i - 1] > c.width * 0.15);
         if (zac.length) r = [0, ...zac].flatMap((od, i) => r.map((l) => ({ bbox: l.bbox, words: l.words.filter((z) => z.bbox.x0 >= od && z.bbox.x0 < (zac[i] ?? 1e9)) })).filter((l) => l.words.length));
-        const hv = p.hviezdy.map((q) => ({ z: q.z, x: q.x + o, y: q.y + o + p.s * 0.6 })), rr = r.map((l) => ({ l, y: (l.bbox.y0 + l.bbox.y1) / 2, w: l.words.map((z) => ({ text: z.text, istota: z.confidence, x: z.bbox.x0 })) }));
+        const hv = p.hviezdy.map((q) => ({ z: q.z, x: q.x + o, y: q.y + o + p.s * 0.6 })), rr = r.map((l) => ({ l, y: (l.bbox.y0 + l.bbox.y1) / 2, w: l.words.map((z) => ({ text: bodkociarka(p, o, z), istota: z.confidence, x: z.bbox.x0 })) }));
         for (const q of hv) { const naj = rr.filter((l) => l.w.length).sort((a, b) => Math.abs(a.y - q.y) - Math.abs(b.y - q.y))[0]; if (!naj || Math.abs(naj.y - q.y) > p.s * 2) continue; const i = naj.w.findIndex((z) => z.x > q.x); naj.w.splice(i < 0 ? naj.w.length : i, 0, { text: q.z, istota: 95, x: q.x }); }
         c.width = c.height = 0; von.push(zlozSlohy(rr.map((l) => l.w))); continue; }
-      von.push((data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((z) => z.lines)).map((l) => l.words.filter((z, i) => /\p{L}/u.test(z.text) || /^[-–—‐]+$/.test(z.text) || (i === 0 && /\d/.test(z.text))).filter((z, i, v) => z.text.length > 1 || z.confidence >= 30 || /^\W$/.test(z.text) || /^[-–—‐]/.test(v[i + 1]?.text ?? "")).map((z) => ({ text: z.text, istota: z.confidence, y: (z.bbox.y0 + z.bbox.y1) / 2, znaky: z.symbols.map((g) => ({ text: g.text, x0: nax(g.bbox.x0), x1: nax(g.bbox.x1) })) }))).filter((l) => l.length && jeText(l)).map((l) => slabiky(l, p.s / p.k)));
+      von.push((data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((z) => z.lines)).map((l) => l.words.filter((z, i) => /\p{L}/u.test(z.text) || /^[-–—‐]+$/.test(z.text) || (i === 0 && /\d/.test(z.text))).filter((z, i, v) => z.text.length > 1 || z.confidence >= 30 || /^\W$/.test(z.text) || /^[-–—‐]/.test(v[i + 1]?.text ?? "")).map((z) => ({ text: z.text, istota: z.confidence, y: (z.bbox.y0 + z.bbox.y1) / 2, znaky: z.symbols.map((g, gi) => ({ text: gi === z.symbols.length - 1 && bodkociarka(p, o, z).endsWith(";") ? ";" : g.text, x0: nax(g.bbox.x0), x1: nax(g.bbox.x1) })) }))).filter((l) => l.length && jeText(l)).map((l) => slabiky(l, p.s / p.k)));
     }
   } finally { await w.terminate(); }
   return von;
@@ -104,9 +114,17 @@ export function priradText(stlpce, pasy, medzera) {
       if (Math.abs(ciele[naj].x - s) > Math.max(medzera * 1.5, (q.x1 - q.x0) * 0.55) && ciele[naj].x > s && naj > 0) naj--; naj = Math.max(naj, posl); posl = naj;
       const c = ciele[naj]; c.text ??= { os: p.os, r: [] }; while (c.text.r.length < v) c.text.r.push(""); const m = c.text.r[v] ?? ""; c.text.r[v] = m + (m && !m.endsWith("-") ? " " : "") + (m.endsWith("-") ? "" : "") + q.t; } });
   // slabiky spojené pod jednou notou sa píšu bez spojovníka
-  for (const c of ciele) if (c.text) c.text.r = c.text.r.map((t) => t.replace(/-(?=.)/g, "").replace(/\s+/g, " ").trim());
+  for (const c of ciele) if (c.text) c.text.r = c.text.r.map((t) => t.replace(/-(?=.)/g, "").replace(/(?<=\p{L}[aeiouyáéíóúý])x-$/u, "-").replace(/\s+/g, " ").trim()); // „e-“ sa občas prečíta ako „ex-“
 }
 
+/** Sloha vytlačená aj pod notami, aj medzi slohami: písmená sedia, interpunkcia sa vezme zo súvislého textu, tam sa číta spoľahlivejšie. */
+export function opravInterpunkciu(slohy, sekcie) {
+  const pis = (t) => t.toLowerCase().replace(/[^\p{L}]/gu, "");
+  for (const s of sekcie) { const st = s.stlpce.filter((c) => c.text); for (let v = 0; v < Math.max(0, ...st.map((c) => c.text.r.length)); v++) { const cely = st.map((c) => pis(c.text.r[v] ?? "")).join("");
+    const sl = cely.length > 12 && slohy.find((q) => pis(q.replace(/ ?—? ?R\.$/, "")) === cely); if (!sl) continue;
+    const znak = new Map(); let n = 0; for (const w of sl.replace(/ ?—? ?R\.$/, "").split(" ")) { const d = pis(w).length; if (!d) continue; n += d; znak.set(n, w.match(/[^\p{L}\p{N}]*$/u)[0]); }
+    n = 0; for (const c of st) if (c.text.r[v]) c.text.r[v] = c.text.r[v].split(" ").map((w) => { n += pis(w).length; return pis(w) && !w.endsWith("-") && znak.has(n) ? w.replace(/[^\p{L}\p{N}]*$/u, "") + znak.get(n) : w; }).join(" "); } }
+}
 /** Vynechá slohy, ktoré už celé sú pod notami. */
 export function bezOpakovania(slohy, sekcie) {
   const pis = (t) => t.toLowerCase().replace(/[^\p{L}]/gu, ""), pod = []; for (const s of sekcie) for (const c of s.stlpce) (c.text?.r ?? []).forEach((t, i) => (pod[i] = (pod[i] ?? "") + pis(t)));

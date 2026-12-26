@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { priradText } from "../web/text-not.js"; import { doXml, menoNoty, posunKvint, posunNotu, podozrive, poltony, spojSustavy, takty, zlozSustavu, zToniny } from "../web/partitura.js";
+import { opravInterpunkciu, priradText } from "../web/text-not.js"; import { doXml, menoNoty, posunKvint, posunNotu, podozrive, poltony, spojSustavy, takty, zlozSustavu, zToniny } from "../web/partitura.js";
 const n = (id, m, dlzka = "4", os = 0) => { const s = "CDEFGAB".indexOf(m[0]), a = m[1] === "#" ? 1 : m[1] === "b" ? -1 : 0; return { id, os, vyska: +m.at(-1) * 7 + s, alter: a, dlzka }; };
 const sek = (stlpce, x = {}) => ({ casti: [[0]], kluc: ["G2"], tonina: 0, bezNoziciek: false, stlpce, ...x });
 test("o 2 nižšie: C, G, A, F = B, F, G, Es", () => { const d = posunKvint(0, -2); assert.deepEqual(["C5", "G4", "A4", "F4"].map((m) => menoNoty(posunNotu(n("a", m), -2, d))), ["B4", "F4", "G4", "Es4"]); });
@@ -15,4 +15,9 @@ test("slabiky patria k notám, text za recitačnou notou jej ostane", () => {
   assert.deepEqual(st.map((c) => c.text.r[0]), ["pastier, nič mi", "ne-", "chý."]);
   const x = doXml([sek(st, { bezNoziciek: true })]); assert.match(x, /<syllabic>begin<\/syllabic><text>ne<\/text>/); assert.match(x, /<syllabic>end<\/syllabic><text>chý\.<\/text>/);
 });
+test("oblúčik z obrazu patrí svojmu hlasu a predel nerozdelí takt", () => {
+  const x = doXml([sek([{ noty: [{ ...n("a", "F4"), predel: true }, { ...n("b", "C4"), ozac: ["0.1"] }] }, { noty: [n("c", "A4"), { ...n("d", "C4"), okon: ["0.1"] }] }])]), nota = (id) => x.match(new RegExp(`<note id="${id}">.*?</note>`))[0];
+  assert.match(nota("b"), /<tied type="start"/); assert.match(nota("d"), /<tied type="stop"/); assert.doesNotMatch(nota("a") + nota("c"), /tied|slur/); assert.match(nota("a"), /breath-mark/); assert.equal(x.match(/<measure /g).length, 1);
+});
+test("interpunkcia pod notami sa opraví podľa slohy", () => { const s = [{ stlpce: ["1. Ide pieseň", "do-", "lu, voda,", "môj dom"].map((q) => ({ text: { os: 0, r: [q] } })) }]; opravInterpunkciu(["1. Ide pieseň dolu, voda; * môj dom. — R."], s); assert.deepEqual(s[0].stlpce.map((c) => c.text.r[0]), ["1. Ide pieseň", "do-", "lu, voda;", "môj dom."]); });
 test("riadky jednej skladby sa spoja, žalm po hrubej čiare nie", () => { const a = () => sek([{ noty: [n("a", "C4")] }, { ciara: "barline" }]), k = () => sek([{ noty: [n("a", "C4")] }, { ciara: "bolddoublebarline" }]); assert.equal(spojSustavy([a(), a(), k(), a()]).length, 1); const z = (x) => ({ ...x, bezNoziciek: true }); assert.equal(spojSustavy([a(), a(), k(), a()].map((x) => z(structuredClone(x)))).length, 2); });

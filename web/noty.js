@@ -2,7 +2,7 @@
 import { precitaj } from "./citacka.js";
 import { doXml, menoNoty, podozrive, posunKvint, posunNotu, spojSustavy, takty, trvanie, zToniny } from "./partitura.js";
 import { H as PH, W as PW, OKRAJ, zlozPdf } from "./pdf.js";
-import { bezOpakovania } from "./text-not.js";
+import { bezOpakovania, opravInterpunkciu } from "./text-not.js";
 import { zmensi } from "./obraz.js";
 const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
 
@@ -32,7 +32,7 @@ export async function citajNoty(strany, hlas) {
   for (const [i, f] of strany.entries()) {
     const kde = strany.length > 1 ? `Strana ${i + 1} z ${strany.length}: ` : ""; let v;
     try { v = await precitaj(f, (t) => hlas(kde + t)); } catch (x) { if (x.kod === "no-staffs") throw new Error(strany.length > 1 ? `na strane ${i + 1} som nenašiel notové osnovy` : "na fotke som nenašiel notové osnovy. Odfoť ich rovno, zblízka a pri dobrom svetle"); throw x; }
-    sekcie.push(...v.sekcie); slohy.push(...bezOpakovania(v.slohy, v.sekcie)); denik.push(...v.denik); fotky.push(await otocFoto(await zmensi(f), v.uhol)); }
+    opravInterpunkciu(v.slohy, v.sekcie); sekcie.push(...v.sekcie); slohy.push(...bezOpakovania(v.slohy, v.sekcie)); denik.push(...v.denik); fotky.push(await otocFoto(await zmensi(f), v.uhol)); }
   const s = spojSustavy(sekcie); let id = 0; for (const q of s) for (const n of vsetky(q)) n.id = `n${++id}`;
   return { id: crypto.randomUUID(), druh: "noty", nazov: "Nová skladba", posun: 0, sekcie: s, slohy: slohy.join("\n"), fotky, denik, zmenene: Date.now() };
 }

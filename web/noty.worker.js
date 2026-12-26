@@ -3,9 +3,16 @@ import { narovnaj, vyrovnaj, vystrihni, zoskup } from "./osnovy.js";
 import { upravZnacky } from "./znacky.js";
 import { zluc } from "./zluc.js";
 import { kopie, spojCitania } from "./hlasuj.js";
+import { najdiObluky, predely } from "./obluky.js";
 import { osnovaSloh, pasSloh, pasyTextu, priradText } from "./text-not.js";
 import { spojSustavy, zlozSustavu } from "./partitura.js";
 
+/** Oblúčiky a krátke predely riadka i. Predel sa zapíše k vrchnej note pred ním, pokiaľ tam už nie je taktová čiara. */
+function znackyZObrazu(v, z, i) {
+  najdiObluky(v, z.stlpce, z.bezNoziciek, `${i}.`); if (z.bezNoziciek) return;
+  for (const x of predely(v, v.lavo + v.s * 6)) { const p = z.stlpce.findLastIndex((c) => c.x != null && c.x < x && c.noty.some((q) => q.os === 0 && !q.pomlcka)), d = z.stlpce.findIndex((c, k) => k > p && c.x != null && c.x > x); if (p < 0 || d < 0 || z.stlpce.slice(p, d).some((c) => c.ciara)) continue;
+    z.stlpce[p].noty.filter((q) => q.os === 0 && !q.pomlcka).sort((a, b) => b.vyska - a.vyska)[0].predel = true; }
+}
 const PRACA = {
   /** Fotka -> výrezy jednotlivých riadkov. Malý obrázok zväčší, obrovskú fotku zmenší. */
   async vyrezy({ obrazok }) {
@@ -18,9 +25,9 @@ const PRACA = {
   },
   /** Výrezy a znaky z modelu -> sekcie skladby. */
   async spoj({ riadky, symboly, texty = [] }) {
-    const sustavy = []; riadky.forEach((r, i) => { const z = spojCitania(zluc, r.v, r.zn, symboly[i]); (sustavy[r.sustava] ??= []).push({ ...z, osnov: r.osnov, okraj: r.okraj, x0: r.v.x0, k: r.v.k, s: r.v.s }); });
+    const sustavy = []; riadky.forEach((r, i) => { const z = spojCitania(zluc, r.v, r.zn, symboly[i]); znackyZObrazu(r.v, z, i); (sustavy[r.sustava] ??= []).push({ ...z, osnov: r.osnov, okraj: r.okraj, x0: r.v.x0, k: r.v.k, s: r.v.s }); });
     const alter = { "#": 1, b: -1 }; const von = spojSustavy(sustavy.map((c, i) => { const s = zlozSustavu(c); priradText(s.stlpce, texty.filter((t) => t.sustava === i), c[0].s / c[0].k); for (const q of s.stlpce) delete q.x; return s; })); let id = 0;
-    for (const s of von) for (const c of s.stlpce) if (c.noty) c.noty = c.noty.map((q) => ({ id: `n${++id}`, os: q.os, vyska: q.vyska ?? 0, alter: alter[q.lift] ?? 0, dlzka: q.dlzka, ...(q.pomlcka && { pomlcka: true }), ...(/slur/.test(`${q.clanok}${q.obluk}`) && { obluk: `${q.clanok} ${q.obluk}` }), ...(q.neiste && { neiste: true }) }));
+    for (const s of von) for (const c of s.stlpce) if (c.noty) c.noty = c.noty.map((q) => ({ id: `n${++id}`, os: q.os, vyska: q.vyska ?? 0, alter: alter[q.lift] ?? 0, dlzka: q.dlzka, ...(q.pomlcka && { pomlcka: true }), ...(q.ozac && { ozac: q.ozac }), ...(q.okon && { okon: q.okon }), ...(q.predel && { predel: true }), ...(q.neiste && { neiste: true }) }));
     for (const s of von) delete s.okraj; return von;
   },
 };
