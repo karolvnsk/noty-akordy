@@ -75,6 +75,12 @@ async function urciRukopis(s) {
   for (const r of s.riadky) for (const a of r.akordy) { a.a = citajAkord(a.text, s.zapis); if (!a.a) a.neiste = true; delete a.nahlad; delete a.tip; }
   return true;
 }
+// Čo človek napísal pri jednom znaku, to sa predvyplní pri podobných, ktorých sa ešte nedotkol.
+function doplnPodobne(riadky) {
+  const zname = riadky.filter((r) => !r.sam && r.v.value.trim() && r.stav()).flatMap((r) => r.q.slice(0, 8).map((k) => ({ text: r.v.value.trim(), tvar: k.tvar })));
+  for (const r of riadky) if (r.sam) { const t = r.q[0].tvar, n = najblizsi(t, zname), druhy = n && najblizsi(t, zname.filter((z) => z.text !== n.text));
+    const iste = n && n.r < 0.24 && (!druhy || n.r < druhy.r * 0.8); r.v.value = iste ? n.text : ""; r.stav(); r.d.classList.toggle("tip", !!iste); }
+}
 function spytajSa(sk) {
   obrazovka("pismo", "Tvoje písmo");
   return new Promise((ok) => {
@@ -83,7 +89,7 @@ function spytajSa(sk) {
       ob.append(...q.slice(0, 2).map((k) => Object.assign(new Image(), { src: k.nahlad, alt: "" }))); Object.assign(v, { autocapitalize: "none", autocomplete: "off", spellcheck: false, placeholder: "akord" }); v.setAttribute("autocorrect", "off"); v.setAttribute("aria-label", "Čo znamená tento znak"); v.enterKeyHint = "next";
       const pocty = new Map(); for (const k of q) if (k.tip) pocty.set(k.tip, (pocty.get(k.tip) ?? 0) + 1); const naj = [...pocty].sort((a, b) => b[1] - a[1])[0]; if (naj && naj[1] >= q.length * 0.6) v.value = naj[0];
       const stav = () => { const t = v.value.trim(), a = t && citajAkord(opravAkord(t), "sk"); o.textContent = !t ? "doplň" : a ? vypisAkord(a, "sk") : "nerozumiem"; o.classList.toggle("zle", !a); return !t || !!a; }; v.oninput = stav; stav();
-      const m = document.createElement("small"); m.textContent = q.length === 1 ? "1-krát na strane" : `${q.length}-krát na strane`; d.append(ob, v, o, m); return { d, v, stav };
+      const m = document.createElement("small"); m.textContent = q.length === 1 ? "1-krát na strane" : `${q.length}-krát na strane`; d.append(ob, v, o, m); const r = { d, v, stav, q, sam: true }; v.addEventListener("input", () => { r.sam = false; d.classList.remove("tip"); }); v.onchange = () => doplnPodobne(riadky); return r;
     });
     $("p-skupiny").replaceChildren(...riadky.map((r) => r.d)); const koniec = (h) => { zrusPismo = null; $("p-skupiny").replaceChildren(); ok(h); }; zrusPismo = () => koniec(null);
     let upozornene = false; $("p-prazdne").hidden = true;

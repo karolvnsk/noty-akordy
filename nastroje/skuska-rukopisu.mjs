@@ -1,6 +1,7 @@
 // Akordy písané rukou v celej aplikácii: naučenie písma na prvej fotke, potom ďalšie fotky.
 // Použitie: node skuska-rukopisu.mjs <výstupy> <pravda.json>   pravda: [{ "fotka": "...", "odpovede": ["D", ...], "riadky": ["D A Emi A", ...] }]
-// Bez "odpovede" len odfotí obrazovku s otázkami a skončí.
+// "prve": { "0": "C" } vyplní len niektoré políčka a ostatné nechá na aplikáciu.
+// Bez "odpovede" a "prve" len odfotí obrazovku s otázkami a skončí.
 import { spawn } from "node:child_process"; import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { dirname, join } from "node:path"; import { fileURLToPath } from "node:url"; import { spusti } from "./server.mjs";
 const tu = dirname(fileURLToPath(import.meta.url)), [von, pravda] = process.argv.slice(2), prof = mkdtempSync(join(tmpdir(), "noty-")), srv = await spusti({ "/": join(tu, "../web"), "/nastroje/": tu }, 0), U = `http://localhost:${srv.address().port}`;
 const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${prof}`, "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
@@ -21,7 +22,8 @@ try {
     n++; const b = readFileSync(p.fotka).toString("base64"); await vloz("f-akordy", "(async()=>(await fetch('data:image/jpeg;base64," + b + "')).blob())()", "image/jpeg");
     if (!(await pockaj(vidno("pismo") + "||" + vidno("skladba"), 90))) throw new Error("fotka " + n + " sa neprečítala");
     if (await js("return " + vidno("pismo"))) { await fot("pismo-" + n + ".png", true); console.log("fotka", n, "otázky:", await js("return [...document.querySelectorAll('.pz')].map(d=>d.querySelector('input').value+'|'+d.querySelector('small').textContent).join('  ')"));
-      if (!p.odpovede) break; await js("const v=" + JSON.stringify(p.odpovede) + ";[...document.querySelectorAll('.pz input')].forEach((e,i)=>{e.value=v[i]??'';e.dispatchEvent(new Event('input'))});document.getElementById('p-form').requestSubmit()"); if (!(await pockaj(vidno("skladba"), 10))) throw new Error("skladba sa neotvorila"); }
+      if (p.prve) { await js("const p=" + JSON.stringify(p.prve) + ";const i=[...document.querySelectorAll('.pz input')];for(const [k,v] of Object.entries(p)){i[k].value=v;i[k].dispatchEvent(new Event('input'));i[k].dispatchEvent(new Event('change'))}"); console.log("predvyplnené:", await js("return [...document.querySelectorAll('.pz input')].map(e=>e.value||'—').join(' ')")); await fot("pismo-" + n + "b.png", true); }
+      if (!p.odpovede && !p.prve) break; if (!p.odpovede) p.odpovede = await js("return [...document.querySelectorAll('.pz input')].map(e=>e.value)"); await js("const v=" + JSON.stringify(p.odpovede) + ";[...document.querySelectorAll('.pz input')].forEach((e,i)=>{e.value=v[i]??'';e.dispatchEvent(new Event('input'))});document.getElementById('p-form').requestSubmit()"); if (!(await pockaj(vidno("skladba"), 10))) throw new Error("skladba sa neotvorila"); }
     else console.log("fotka", n, "bez otázok, písmo už pozná");
     const riadky = await js("return [...document.querySelectorAll('.r')].map(r=>[...r.querySelectorAll('.a button')].map(b=>b.textContent).join(' ')).filter(Boolean)"); await fot("rukopis-" + n + ".png", true);
     const zle = p.riadky.map((r, i) => r === riadky[i] ? null : (i + 1) + ". " + r + " <> " + riadky[i]).filter(Boolean); console.log("fotka", n, "riadkov", riadky.length, "z", p.riadky.length, zle.length ? zle : "všetko sedí"); if (zle.length || riadky.length !== p.riadky.length) process.exitCode = 1;
