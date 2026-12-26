@@ -65,9 +65,12 @@ const zn = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt
 const el = (m, v) => `<${m}>${v}</${m}>`;
 const POSUVKA = { "-2": "flat-flat", "-1": "flat", 0: "natural", 1: "sharp", 2: "double-sharp" };
 
-/** Oblúčiky: začiatok a koniec sa spárujú v poradí v tej istej osnove. */
+/** Oblúčiky: nové čítanie ich má očíslované (ozac, okon), v starších skladbách sa začiatok a koniec spárujú v poradí v tej istej osnove. */
 function obluky(s) {
   const zac = new Map(), kon = new Map(), otv = {}; let c = 0;
+  const zacate = new Map(); for (const st of s.stlpce) for (const n of st.noty ?? []) { if (n.pomlcka) continue;
+    for (const k of n.okon ?? []) { const a = zacate.get(k); if (!a) continue; const ta = a.vyska === n.vyska && a.alter === n.alter; c++; (zac.get(a.id) ?? zac.set(a.id, []).get(a.id)).push({ c, ta }); (kon.get(n.id) ?? kon.set(n.id, []).get(n.id)).push({ c, ta }); }
+    for (const k of n.ozac ?? []) zacate.set(k, n); }
   s.stlpce.forEach((st, i) => { if (!st.noty) return; const noty = st.noty.filter((n) => !n.pomlcka && n.obluk);
     for (const n of noty) if (/slurStop/.test(n.obluk)) { const f = (otv[n.os] ?? []).filter((z) => i - z.i <= 9 && z.i < i); if (!f.length) continue;
       const naj = f.reduce((a, z) => Math.abs(z.n.vyska - n.vyska) + (i - z.i) * 0.5 <= Math.abs(a.n.vyska - n.vyska) + (i - a.i) * 0.5 ? z : a), a = naj.n, ta = a.vyska === n.vyska && a.alter === n.alter; otv[n.os] = f.filter((z) => z !== naj); c++;
@@ -100,7 +103,7 @@ function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl }) {
           x += el("voice", k * 4 + hi + 1) + el("type", typ) + "<dot/>".repeat(md[3].length); if (znak.has(q)) x += el("accidental", znak.get(q)); if (trio) x += "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>";
           if (p) { if (celySpev) x += el("stem", "none"); else if (dva[k] && typ !== "whole" && typ !== "breve") x += el("stem", hi ? "down" : "up"); } if (q.dlzka === "x") x += el("notehead", "normal"); if (cast.length > 1) x += el("staff", k + 1);
           if (!qi && tram[gi] !== null) { const l = tram[gi - 1] === tram[gi], r = tram[gi + 1] === tram[gi]; if (l || r) x += `<beam number="1">${l && r ? "continue" : l ? "end" : "begin"}</beam>`; }
-          const ob = [...b.map((z) => z.ta ? `<tied type="stop"/>` : `<slur type="stop" number="${z.c % 6 + 1}"/>`), ...a.map((z) => z.ta ? `<tied type="start"/>` : `<slur type="start" number="${z.c % 6 + 1}"/>`)].join(""); if (ob) x += el("notations", ob);
+          const ob = [...b.map((z) => z.ta ? `<tied type="stop"/>` : `<slur type="stop" number="${z.c % 6 + 1}"/>`), ...a.map((z) => z.ta ? `<tied type="start"/>` : `<slur type="start" number="${z.c % 6 + 1}"/>`)].join(""); if (ob || q.predel) x += el("notations", ob + (q.predel ? el("articulations", "<breath-mark>tick</breath-mark>") : ""));
           const slovo = g.noty.map((z) => slova.get(z)).find(Boolean); if (slovo && !qi) x += slovo; m += `<note id="${q.id}">${x}</note>`; }); cas = g.t + dl; }); }));
     naCas(tk.dlzka); const posl = ti === tt.length - 1, st = tk.ciara === "bolddoublebarline" || (posl && koniec) ? "light-heavy" : /repeatEnd/i.test(tk.ciara ?? "") ? "light-heavy" : tk.ciara === "doublebarline" || (posl && !tk.ciara) ? "light-light" : tk.ciara ? "regular" : celySpev ? "none" : "regular";
     m += `<barline location="right">${el("bar-style", st)}${/repeatEnd/i.test(tk.ciara ?? "") ? `<repeat direction="backward"/>` : ""}</barline>`; von += `<measure number="${prvyTakt + ti}">${m}</measure>`;
