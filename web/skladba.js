@@ -1,6 +1,7 @@
 // Zloženie prečítaných slov do skladby: riadok = { text, akordy: [{ poz, a, text, neiste }] }.
 // „poz“ je poradie písmena v texte, nad ktorým akord stojí.
 import { citajAkord, odhadniZapis } from "./akordy.js";
+const MEDZERA = 0.24; // v násobkoch výšky riadku
 
 /** Časté zámeny pri čítaní akordov. */
 export function opravAkord(s) {
@@ -43,17 +44,21 @@ export function zlozSkladbu(riadky) {
   const akordove = new Set(vsetky.filter((r) => jeAkordovy(r.slova)));
   const texty = [...[...akordove].flatMap((r) => r.slova.map((s) => opravAkord(s.text))), ...vsetky.flatMap((r) => (r.rukou ?? []).filter((k) => k.tlac).map((k) => k.tlac))], zapis = odhadniZapis(texty.filter((t) => citajAkord(t, "sk") || citajAkord(t, "en")));
   const lavy = Math.min(...vsetky.flatMap((r) => [...r.slova, ...(r.rukou ?? [])].map((s) => s.x0))), von = [];
-  const okraje = (r) => r.slova.length ? r.slova : r.rukou, spod = (r) => Math.max(...okraje(r).map((s) => s.y1)), vrch = (r) => Math.min(...okraje(r).map((s) => s.y0));
+  const okraje = (r) => r.slova.length ? r.slova : r.rukou, spod = (r) => Math.max(...okraje(r).map((s) => s.y1)), vrch = (r) => Math.min(...okraje(r).map((s) => s.y0), ...(r.rukou ?? []).filter((k) => k.tlac).map((k) => k.y0));
   // akordy písané rukou: aký je to akord, sa určí neskôr podľa tvaru
   const naPismeno = (poz, znaky, text) => { while (poz > 0 && poz < text.length && /[,.;:!?]/.test(text[poz])) poz--; return poz; };
   const perom = (r, znaky, text = "") => (r.rukou ?? []).map((k) => k.tlac ? { poz: znaky.length ? znaky.find((z) => z.x0 >= k.x1 - (k.x1 - k.x0) * 0.25)?.i ?? text.length + 1 : poloha(k.x0 - lavy, znaky, sirka), text: k.tlac, a: citajAkord(k.tlac, zapis), neiste: k.neiste || !citajAkord(k.tlac, zapis) } : ({ poz: naPismeno(poloha(k.x0 + (znaky.length ? (k.x1 - k.x0) * 0.3 : -lavy), znaky, sirka), znaky, text), text: "?", a: null, neiste: true, tvar: k.tvar, tip: k.tip, nahlad: k.nahlad }));
-  const pismena = (r) => { let text = ""; const znaky = []; for (const s of r.slova) { if (text) text += " "; for (const z of s.znaky) { znaky.push({ x0: z.x0, x1: z.x1, i: text.length }); text += z.text; } } return { text, znaky }; };
+  // Slovo rozdelené akordom (pocest-Hmi-ným) sa spojí, ak pri akorde z oboch strán nie je medzera.
+  const vSlove = (r, a, b) => (r.rukou ?? []).some((k) => { const m = (k.x0 + k.x1) / 2; return k.tlac && m > a.x1 && m < b.x0 && k.x0 - a.x1 < vyska * MEDZERA && /\p{L}$/u.test(a.text) && /^\p{L}/u.test(b.text); });
+  const pismena = (r) => { let text = ""; const znaky = []; for (const [si, s] of r.slova.entries()) { if (text && !text.endsWith(" ") && s.text.trim() && !vSlove(r, r.slova[si - 1], s)) text += " "; const vnutri = s.znaky.slice(1).map((z, i) => z.x0 - s.znaky[i].x1), bezna = Math.max(0, [...vnutri].sort((a, b) => a - b)[Math.floor((vnutri.length - 1) / 2)] ?? 0);
+    for (const [zi, z] of s.znaky.entries()) { if (zi && s.znaky.length > 2 && vnutri[zi - 1] > Math.max(vyska * 0.32, bezna * 2.5) && /\p{L}$/u.test(text) && /\p{L}/u.test(z.text)) text += " "; // zlepené slová
+      if (/,$/.test(text) && /\p{L}/u.test(z.text)) text += " "; znaky.push({ x0: z.x0, x1: z.x1, i: text.length }); text += z.text; } } return { text, znaky }; };
   const naAkordy = (r, znaky) => r.slova.filter((s) => !jeSmeti(s.text)).map((s) => { const t = opravAkord(s.text), a = citajAkord(t, zapis); return { poz: poloha(s.x0 - (znaky.length ? 0 : lavy), znaky, sirka), text: a ? t : s.text, a, neiste: !a || s.istota < 60 }; });
   // Pri akordoch písaných rukou býva medzi riadkami viac miesta. Prázdny riadok patrí len tam, kde je medzera výrazne väčšia než zvyčajne.
   const medzery = vsetky.slice(1).map((r, i) => vrch(r) - spod(vsetky[i])).filter((m) => m > 0).sort((a, b) => a - b), hranica = Math.max(vyska * 1.3, vsetky.some((r) => r.rukou?.length) ? (medzery[Math.floor(medzery.length / 4)] ?? 0) * 1.6 : 0);
   for (let i = 0; i < vsetky.length; i++) {
     const r = vsetky[i], pred = vsetky[i - 1];
-    if (pred && pred.stlpec === r.stlpec && vrch(r) - spod(pred) > hranica || pred && pred.stlpec !== r.stlpec) von.push({ text: "", akordy: [] });
+    if (pred && pred.stlpec === r.stlpec && vrch(r) - spod(pred) > (r.rukou?.some((k) => k.tlac) ? Math.max(hranica, vyska * 1.7) : hranica) || pred && pred.stlpec !== r.stlpec) von.push({ text: "", akordy: [] });
     if (!akordove.has(r)) { const p = pismena(r); von.push({ text: p.text || r.slova.map((s) => s.text).join(" "), akordy: perom(r, p.znaky, p.text) }); continue; }
     const dalsi = vsetky[i + 1];
     if (dalsi && !akordove.has(dalsi) && dalsi.stlpec === r.stlpec && vrch(dalsi) - spod(r) < vyska * 1.6) {

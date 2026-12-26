@@ -103,6 +103,18 @@ function oddelCeruzku(platno) {
   return { cislo, zoznam, v, sila: Math.min(2.2, 235 / (255 - stred(blede.map((k) => k.t)))), pocet: blede.length };
 }
 
+// Akordy vytlačené v riadku ako horný index (Je ᴬžiš): rovnaká farba, ale stoja vyššie než spodok okolitých písmen.
+function oddelHorne(platno) {
+  const w = platno.width, vh = Math.max(platno.height, w * 1.35), { cislo, zoznam } = tvary(platno); for (const k of zoznam) { k.v = k.y1 - k.y0 + 1; k.s = k.x1 - k.x0 + 1; }
+  const p = zoznam.filter((k) => k.v > vh * 0.004 && k.v < vh * 0.04 && k.s < w * 0.08 && k.n > 20).sort((a, b) => a.x0 - b.x0); if (p.length < 40) return null;
+  const v = stred(p.map((k) => k.v));
+  const spodok = (k) => { const s = []; for (const q of p) if (q !== k && q.x0 > k.x0 - v * 9 && q.x0 < k.x1 + v * 9 && q.v > v * 0.6 && q.y1 > k.y0 && q.y0 < k.y1 + v * 1.2) s.push(q.y1); return s.length >= 4 ? stred(s) : null; };
+  const horne = p.filter((k) => { if (k.v < v * 0.5 || k.v > v * 1.5) return false; const s = spodok(k), d = s === null ? 0 : s - k.y1; return d > v * 0.45 && d < v * 1.7; }), hlavne = horne.filter((k) => k.v > v * 0.7); if (hlavne.length < 3) return null;
+  for (const k of horne) if (hlavne.some((q) => q === k || Math.abs(q.y1 - k.y1) < v * 0.3 && Math.max(q.x0 - k.x1, k.x0 - q.x1) < v * 2)) k.pero = true;
+  const mam = horne.filter((k) => k.pero); for (const k of zoznam) if (!k.pero && k.n > 4 && k.v < v * 0.5 && k.s < v && mam.some((q) => k.x0 >= q.x0 - v * 0.15 && k.x1 <= q.x1 + v * 0.15 && k.y0 >= q.y0 - v * 0.6 && k.y1 <= q.y1 + 1)) k.pero = true; // bodka nad i, čiarky v #
+  return { cislo, zoznam, v, sila: 1 };
+}
+
 // Každý bod sa presúva len raz. Presunie označené tvary (k.pero) z plátna na samostatné biele plátno. Bledé čiary pritom stmaví.
 function vyberZnaky(platno, { cislo, zoznam, v, sila }) {
   const w = platno.width, h = platno.height, je = new Uint8Array(zoznam.length + 1), hotove = new Uint8Array(w * h); for (const k of zoznam) if (k.pero) je[k.id] = 1;
@@ -164,9 +176,10 @@ export async function pripravStranu(blob) {
   const otoc = (z) => { const r = novePlatno(z.width, z.height), rc = r.getContext("2d", { willReadFrequently: true }); rc.fillStyle = "#fff"; rc.fillRect(0, 0, r.width, r.height); rc.translate(r.width / 2, r.height / 2); rc.rotate(-u * Math.PI / 180); rc.drawImage(z, -z.width / 2, -z.height / 2); rc.setTransform(1, 0, 0, 1, 0, 0); z.width = 0; return r; };
   if (Math.abs(u) >= 0.2) { p = otoc(p); pero &&= otoc(pero); }
   const sk = sklony(p); if (sk && Math.max(...[0.1, 0.3, 0.5, 0.7, 0.9].map((q) => Math.abs(sk(q * p.height)))) > 0.004) { vyrovnajRiadky(p, sk); if (pero) vyrovnajRiadky(pero, sk); }
-  const s = stlpce(p); if (s.length === 1) return [{ text: p, pero }];
+  let horne = false; if (!pero) { const q = oddelHorne(p); if (q) { pero = vyberZnaky(p, q); horne = true; } }
+  const s = stlpce(p); if (s.length === 1) return [{ text: p, pero, horne }];
   const cast = (z, a, b) => { const q = novePlatno(b - a, z.height); q.getContext("2d", { willReadFrequently: true }).drawImage(z, -a, 0); return q; };
-  const von = s.map(([a, b]) => ({ text: cast(p, a, b), pero: pero && cast(pero, a, b) })); p.width = 0; if (pero) pero.width = 0; return von;
+  const von = s.map(([a, b]) => ({ text: cast(p, a, b), pero: pero && cast(pero, a, b), horne })); p.width = 0; if (pero) pero.width = 0; return von;
 }
 
 export function vyrez(platno, x, y, w, h, k = 1, okraj = 20) {

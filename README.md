@@ -41,3 +41,5 @@ Na hosting patrí priečinok `web`.
 Tlačený text a akordy dopísané farebným perom (modrým, červeným) sa oddelia podľa farby (`web/obraz.js`). Rovnaké tvary sa zoskupia a používateľ raz napíše, čo znamenajú (`web/ruka.js`). Ukážky písma ostávajú v telefóne a v zálohe. Ceruzka sa oddelí podľa toho, že je bledšia než tlač. Sýte čierne pero na čiernej tlači sa takto oddeliť nedá. Farebné tlačené akordy vyvýšené priamo v riadku sa priradia k slovu, ktoré za nimi nasleduje.
 
 Skúška: `node nastroje/skuska-rukopisu.mjs <výstupy> <pravda.json>`
+
+Čierne akordy vytlačené v riadku ako horný index sa oddelia podľa toho, že stoja vyššie než spodok okolitých písmen. Slovo, ktoré akord rozdelil, sa znova spojí.
