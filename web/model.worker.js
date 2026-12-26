@@ -3,7 +3,6 @@ import "./strop.js";
 import { wasmMB } from "./pamat.js";
 import { env, InferenceSession } from "./lib/ort/ort.wasm.min.js";
 import { DEFAULT_CATALOG, resolveRole } from "./lib/homr/models/manifest.js";
-import { segmentPage } from "./lib/homr/segmentation/segment.js";
 import { encoderInput } from "./lib/homr/transformer/normalize.js";
 import { dekoduj } from "./dekoder.js";
 
@@ -51,11 +50,6 @@ async function otvor(rola, davka) {
 }
 
 const PRACA = {
-  async segnet({ strana }) {
-    const m = await otvor("segnet", 1);
-    const { masks } = await segmentPage(m, strana, { batch: 1, onProgress: (n, spolu) => post({ druh: "postup", rola: "segnet", n, spolu }) });
-    return [masks];
-  },
   async encoder({ platna }) {
     const m = await otvor("encoder"), von = [];
     for (const [i, p] of platna.entries()) {

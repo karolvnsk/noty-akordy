@@ -1,1 +1,1 @@
-{"name":"noty-akordy-citacka","private":true,"version":"0.0.1","license":"AGPL-3.0-only","type":"module","dependencies":{"@tesseract.js-data/eng":"^1.0.0","@tesseract.js-data/slk":"^1.0.0","homr-web":"0.6.3","pdfjs-dist":"^6.5.438","tesseract.js":"^7.0.0"}}
+{"name":"noty-akordy-citacka","private":true,"version":"0.0.1","license":"AGPL-3.0-only","type":"module","dependencies":{"@tesseract.js-data/eng":"^1.0.0","@tesseract.js-data/slk":"^1.0.0","homr-web":"0.6.3","pdfjs-dist":"^6.5.438","tesseract.js":"^7.0.0","verovio":"6.5.0"}}

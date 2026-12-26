@@ -14,18 +14,12 @@ for (const f of ["ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-sim
 const ort = join(lib, "ort/ort.wasm.min.js");
 writeFileSync(ort, readFileSync(ort, "utf8").replaceAll("ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.js").replace(/\n\/\/# sourceMappingURL.*/, ""));
 
-mkdirSync(join(lib, "opencv"));
-writeFileSync(join(lib, "opencv/opencv.js"),
-  "const module={exports:{}};(function(module,exports,define,require){\n" +
-  readFileSync(join(nm, "@techstark/opencv-js/dist/opencv.js"), "utf8") +
-  "\n}).call(globalThis,module,module.exports,undefined,undefined);\nexport default module.exports;\n");
-
 cpSync(join(nm, "robust-predicates/esm"), join(lib, "robust-predicates"), { recursive: true });
 cpSync(join(nm, "robust-predicates/index.js"), join(lib, "robust-predicates/index.js"));
 writeFileSync(join(lib, "robust-predicates/index.js"), readFileSync(join(lib, "robust-predicates/index.js"), "utf8").replaceAll("./esm/", "./"));
 writeFileSync(join(lib, "delaunator.js"), readFileSync(join(nm, "delaunator/index.js"), "utf8").replace("'robust-predicates'", "'./robust-predicates/index.js'").replace(/\n\/\/# sourceMappingURL.*/, ""));
 
-const ciele = { "onnxruntime-web": "ort/ort.wasm.min.js", "@techstark/opencv-js": "opencv/opencv.js", delaunator: "delaunator.js" };
+const ciele = { "onnxruntime-web": "ort/ort.wasm.min.js", delaunator: "delaunator.js" };
 cpSync(join(nm, "homr-web/dist"), join(lib, "homr"), { recursive: true, filter: (s) => !/\.(d\.ts|map)$/.test(s) });
 for (const f of readdirSync(join(lib, "homr"), { recursive: true })) {
   if (!f.endsWith(".js")) continue;
@@ -54,3 +48,9 @@ for (const f of ["pdf", "pdf.worker"]) writeFileSync(join(pj, f + ".min.js"), re
 for (const f of ["cmaps", "standard_fonts"]) cpSync(join(pz, f), join(pj, f), { recursive: true });
 for (const f of readdirSync(join(pz, "wasm"))) if (!/quickjs/i.test(f)) cpSync(join(pz, "wasm", f), join(pj, "wasm", f));
 licencia("pdfjs-dist/LICENSE", "pdfjs/LICENSE");
+
+// Verovio (kreslenie nôt)
+const ver = join(lib, "verovio"), vz = join(nm, "verovio/dist"); mkdirSync(ver);
+for (const f of ["verovio", "verovio-module"]) cpSync(join(vz, f + ".mjs"), join(ver, f + ".js"));
+// Text licencie v balíku chýba, preto je uložený v nastroje/
+cpSync(join(root, "nastroje/LGPL-3.0.txt"), join(ver, "LICENSE"));

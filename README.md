@@ -3,13 +3,15 @@
 Webová aplikácia pre telefón: odfotíš skladbu, prečíta sa priamo v prehliadači, opravíš ju, transponuješ a uložíš PDF. Nič neposiela na server.
 
 - **Akordy:** čítanie cez Tesseract.js, slovenský (H, B) aj anglický zápis, transpozícia, opravy, uložené skladby, PDF.
-- **Noty:** zatiaľ skúška čítania, vracia MusicXML.
+- **Noty:** všetky hlasy v oboch osnovách, žalmy s recitačnými notami, transpozícia, opravy nôt, PDF a MusicXML. Text pod notami sa nečíta.
 
 Čítanie nôt stojí na [homr](https://github.com/liebharc/homr) a [homr-web](https://github.com/jymen/homr-web), preto má celá aplikácia licenciu **AGPL-3.0** (súbor LICENSE).
 
 ## Čím sa líši od homr-web
 - Každý model beží vo vlastnom workeri, ktorý sa po práci ukončí. V pamäti je vždy len jeden.
-- OpenCV sa po každom kroku tiež uvoľní.
+- Osnovy hľadá vlastný program (`web/osnovy.js`) bez modelu a bez OpenCV, takže zvládne aj otočenú stranu a rôzne zoskupenia osnov.
+- Výsledok modelu sa porovná s tým, čo je vidno v obraze (`web/hlavicky.js`, `web/zluc.js`): výšky, posuvky a recitačné noty.
+- Takty, transpozíciu a MusicXML robí `web/partitura.js`, noty kreslí Verovio vo vlastnom workeri.
 - Strop pamäte WebAssembly je 1 GB namiesto 4 GB.
 - Malé obrázky sa pred čítaním zväčšia.
 - Tabulatúry a text sa nečítajú.
@@ -22,7 +24,6 @@ Webová aplikácia pre telefón: odfotíš skladbu, prečíta sa priamo v prehli
 - `node nastroje/server-skusky.mjs` a stránka `/nastroje/skuska-akordov.html` skúšajú čítanie akordov
 - `node nastroje/skuska-aplikacie.mjs <priečinok>` prejde celú aplikáciu v Chrome
 - `node nastroje/skuska-pdf.mjs <priečinok>` skúša rôzne druhy PDF
-- `node nastroje/meranie/meraj.mjs <priečinok> lahka <obrázok>` zmeria pamäť
 
 Na hosting patrí priečinok `web`.
 
@@ -34,7 +35,7 @@ Na hosting patrí priečinok `web`.
 | PDF.js (pdfjs-dist) | Apache-2.0, dekodéry a písma v priečinku lib/pdfjs majú vlastné licencie |
 | slovenské dáta pre Tesseract | MIT (balík @tesseract.js-data/slk) |
 | ONNX Runtime Web | MIT |
-| OpenCV.js (@techstark/opencv-js) | Apache-2.0 |
+| Verovio | LGPL-3.0 (zdrojový kód: https://github.com/rism-digital/verovio) |
 | delaunator | ISC |
 | robust-predicates | Unlicense |
 ## Akordy písané rukou

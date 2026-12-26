@@ -1,13 +1,121 @@
-// Obrazovka NOTY: zatiaľ skúška čítania. Zobrazenie nôt, opravy a PDF pribudnú v ďalšom kroku.
+// Obrazovka NOTY: čítanie, zobrazenie, transpozícia, opravy, PDF a MusicXML.
 import { precitaj } from "./citacka.js";
-const $ = (id) => document.getElementById(id); let text = "";
-export async function citajNoty(f, sleduj) {
-  $("n-vysledok").hidden = $("n-kopiruj").hidden = true; let hlava, xml = "", denik = [];
-  await sleduj("noty", async (hlas) => {
-    try { const v = await precitaj(f, hlas); xml = v.musicXml; denik = v.denik; hlava = `HOTOVO: ${(xml.match(/<pitch>/g) ?? []).length} nôt, riadkov ${v.riadkov}`; }
-    catch (x) { denik = x.denik ?? []; hlava = x.kod === "no-staffs" || x.kod === "no-noteheads" ? "Na fotke som nenašiel noty." : `CHYBA v kroku ${x.rola}: ${x.message}`; }
-  });
-  const sprava = [hlava, ...denik.map((d) => `${d.rola}: ${d.sekund} s${d.wasmMB ? `, ${d.wasmMB} MB` : ""}`), navigator.userAgent].join("\n");
-  text = sprava + "\n\n" + xml; $("n-sprava").textContent = sprava; $("n-vysledok").hidden = $("n-kopiruj").hidden = false; $("n-kopiruj").textContent = "Skopírovať výsledok";
+import { doXml, menoNoty, podozrive, posunKvint, posunNotu, spojSustavy, takty, trvanie, zToniny } from "./partitura.js";
+import { H as PH, W as PW, OKRAJ, zlozPdf } from "./pdf.js";
+import { zmensi } from "./obraz.js";
+const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+
+// ---------- kreslenie ----------
+let kreslic = null, cislo = 0; const cakaju = new Map();
+export function ukonciKreslenie() { kreslic?.terminate(); kreslic = null; for (const z of cakaju.values()) z.zle(new Error("zrušené")); cakaju.clear(); }
+function nakresli(xml, sirka, mierka) {
+  if (!kreslic) { kreslic = new Worker(new URL("./kresli.worker.js", import.meta.url), { type: "module" }); const spadlo = (e) => { e.preventDefault?.(); for (const z of cakaju.values()) z.zle(new Error("Kreslenie nôt sa nepodarilo spustiť.")); cakaju.clear(); kreslic = null; }; kreslic.onerror = spadlo;
+    kreslic.onmessage = ({ data }) => { const z = cakaju.get(data.c); cakaju.delete(data.c); if (data.chyba) z?.zle(new Error(data.chyba)); else z?.ok(data.svg); }; }
+  return new Promise((ok, zle) => { cakaju.set(++cislo, { ok, zle }); kreslic.postMessage({ c: cislo, xml, sirka, mierka }); });
 }
-$("n-kopiruj").onclick = async () => { try { await navigator.clipboard.writeText(text); $("n-kopiruj").textContent = "Skopírované"; } catch { $("n-kopiruj").textContent = "Kopírovanie sa nepodarilo, sprav snímku"; } };
+const vsetky = (s) => s.stlpce.flatMap((c) => c.noty ?? []);
+/** Vloží SVG a doplní čiarky pri čiernych recitačných notách |●|. */
+function vlozSvg(el, svg, s) {
+  el.innerHTML = svg; if (s.bezNoziciek) for (const m of el.querySelectorAll(".mNum")) m.remove();
+  for (const n of vsetky(s)) if (n.dlzka === "x" && !n.pomlcka) { const g = el.querySelector(`#${n.id} .notehead`); if (!g) continue; const b = g.getBBox(), o = b.height * 0.12; for (const x of [b.x - o * 1.6, b.x + b.width + o * 1.6]) { const l = document.createElementNS(NS, "path"); l.setAttribute("d", `M${x} ${b.y - o}V${b.y + b.height + o}`); l.setAttribute("stroke", "currentColor"); l.setAttribute("stroke-width", o * 1.2); g.append(l); } }
+}
+
+// ---------- čítanie ----------
+async function otocFoto(blob, uhol) {
+  if (!uhol) return blob; const b = await createImageBitmap(blob), lezi = uhol % 180 !== 0, c = Object.assign(document.createElement("canvas"), { width: lezi ? b.height : b.width, height: lezi ? b.width : b.height }), x = c.getContext("2d");
+  x.translate(c.width / 2, c.height / 2); x.rotate(-uhol * Math.PI / 180); x.drawImage(b, -b.width / 2, -b.height / 2); b.close(); const v = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85)); c.width = c.height = 0; return v;
+}
+/** strany = [Blob]. Vráti novú skladbu. */
+export async function citajNoty(strany, hlas) {
+  ukonciKreslenie(); const sekcie = [], fotky = []; let denik = [];
+  for (const [i, f] of strany.entries()) {
+    const kde = strany.length > 1 ? `Strana ${i + 1} z ${strany.length}: ` : ""; let v;
+    try { v = await precitaj(f, (t) => hlas(kde + t)); } catch (x) { if (x.kod === "no-staffs") throw new Error(strany.length > 1 ? `na strane ${i + 1} som nenašiel notové osnovy` : "na fotke som nenašiel notové osnovy. Odfoť ich rovno, zblízka a pri dobrom svetle"); throw x; }
+    sekcie.push(...v.sekcie); denik.push(...v.denik); fotky.push(await otocFoto(await zmensi(f), v.uhol)); }
+  const s = spojSustavy(sekcie); let id = 0; for (const q of s) for (const n of vsetky(q)) n.id = `n${++id}`;
+  return { id: crypto.randomUUID(), druh: "noty", nazov: "Nová skladba", posun: 0, sekcie: s, fotky, denik, zmenene: Date.now() };
+}
+
+// ---------- zobrazenie ----------
+let skl = null, zmena = () => {}, vybrana = null, historia = [], kolo = 0, pozri = () => {};
+const posunD = () => posunKvint(skl.sekcie[0]?.tonina ?? 0, skl.posun), sekciaNoty = (id) => skl.sekcie.findIndex((s) => vsetky(s).some((n) => n.id === id));
+export function ukazNoty(s, naZmenu, naHlasku) { skl = s; zmena = naZmenu; pozri = naHlasku; vybrana = null; historia = []; $("n-uprava").hidden = true; return vykresli(); }
+export function zatvorNoty() { skl = null; vybrana = null; $("n-uprava").hidden = true; $("n-noty").replaceChildren(); ukonciKreslenie(); }
+
+async function vykresli(len) {
+  const s0 = skl, k = ++kolo, box = $("n-noty"); $("n-posun").textContent = (skl.posun > 0 ? "+" : skl.posun < 0 ? "−" : "") + Math.abs(skl.posun);
+  while (box.children.length > skl.sekcie.length) box.lastChild.remove(); while (box.children.length < skl.sekcie.length) box.append(Object.assign(document.createElement("div"), { className: "osnova" }));
+  const sirka = Math.max(300, box.clientWidth); let zle = 0;
+  for (const [i, s] of skl.sekcie.entries()) {
+    const el = box.children[i]; el.dataset.s = i; zle += podozrive(s).size; if (len !== undefined && i !== len) continue;
+    if (!s.stlpce.some((c) => c.noty)) { el.replaceChildren(); continue; }
+    let svg; try { svg = await nakresli(doXml([s], { posun: skl.posun, d: posunD() }), sirka, 42); } catch (x) { if (skl === s0 && k === kolo) pozri(`Noty sa nepodarilo nakresliť: ${x.message}`); return; }
+    if (skl !== s0 || k !== kolo) return; vlozSvg(el, svg, s); oznac(el, s);
+  }
+  $("n-rada").textContent = zle ? `Ťukni na notu a oprav ju. V zvýraznených taktoch nesedí počet dôb, skontroluj ich podľa fotky (${zle}).` : "Ťukni na notu a oprav ju. Červené noty skontroluj podľa fotky."; ukazVybranu();
+}
+function oznac(el, s) {
+  for (const n of vsetky(s)) if (n.neiste) el.querySelector(`#${n.id}`)?.classList.add("neista");
+  const z = podozrive(s), tt = takty(s); for (const i of z) { const prva = tt[i].stlpce.flatMap((c) => c.noty)[0], m = el.querySelector(`#${prva?.id}`)?.closest(".measure"); if (!m) continue; let x0 = 1e9, y0 = 1e9, x1 = 0, y1 = 0; for (const o of m.querySelectorAll(":scope > .staff")) { const c = o.querySelector("path"), b = (c ?? o).getBBox(), q = o.getBBox(); x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + b.width); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y + q.height); }
+    const r = document.createElementNS(NS, "rect"); for (const [a, h] of Object.entries({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, class: "zlyTakt" })) r.setAttribute(a, h); m.prepend(r); }
+}
+
+// ---------- opravy ----------
+const DLZKY = [["0", "Dvojcelá"], ["1", "Celá"], ["2", "Polová"], ["4", "Štvrť"], ["8", "Osmina"], ["16", "16-tina"], ["x", "|●|"]];
+function najdi(id) { for (const [si, s] of skl.sekcie.entries()) for (const [ci, c] of s.stlpce.entries()) { const ni = c.noty?.findIndex((n) => n.id === id) ?? -1; if (ni >= 0) return { si, s, ci, c, ni, n: c.noty[ni] }; } return null; }
+const novyId = () => `n${Math.max(0, ...skl.sekcie.flatMap(vsetky).map((n) => +n.id.slice(1))) + 1}`;
+function ukazVybranu() {
+  for (const e of $("n-noty").querySelectorAll(".vybrana")) e.classList.remove("vybrana"); const q = vybrana && najdi(vybrana); $("n-uprava").hidden = !q; document.body.classList.toggle("panel", !!q); if (!q) { vybrana = null; return; }
+  $("n-noty").querySelector(`#${q.n.id}`)?.classList.add("vybrana"); const p = posunNotu(q.n, skl.posun, posunD());
+  $("u-meno").textContent = q.n.pomlcka ? "Pomlčka" : `Nota ${menoNoty(p)}`; for (const b of $("u-vyska").children) b.disabled = !!q.n.pomlcka; for (const b of $("u-posuvka").children) { b.disabled = !!q.n.pomlcka; b.setAttribute("aria-pressed", !q.n.pomlcka && +b.dataset.a === p.alter); }
+  const z = q.n.dlzka.replace(/\.+$/, ""); for (const b of $("u-dlzka").children) if (b.dataset.d) { b.setAttribute("aria-pressed", b.dataset.d === z); b.hidden = b.dataset.d === "x" && !q.s.bezNoziciek; } else b.setAttribute("aria-pressed", q.n.dlzka.endsWith("."));
+  $("u-osnova").hidden = q.s.casti.flat().length < 2; $("u-pomlcka").textContent = q.n.pomlcka ? "Zmeniť na notu" : "Zmeniť na pomlčku"; $("u-ciara").textContent = q.s.stlpce[q.ci + 1]?.ciara ? "Zmazať čiaru za" : "Čiara taktu za"; $("u-spat").disabled = !historia.length;
+  const t = q.s.tonina + posunD(); $("u-tonina").textContent = t ? `${Math.abs(t)} ${t > 0 ? "♯" : "♭"}` : "žiadne";
+}
+/** Zmena na vybranej note. f dostane { s, ci, c, ni, n } a vráti nové id výberu, ak sa mení. */
+function uprav(f, id = vybrana) {
+  const q = najdi(id); if (!q) return; historia.push(JSON.stringify(skl.sekcie)); if (historia.length > 60) historia.shift(); const v = f(q); q.n.neiste = false; delete q.n.neiste; if (v !== undefined) vybrana = v; zmena(); vykresli(q.si);
+}
+// pracuje sa s tým, čo je vidno (po transpozícii), uloží sa pôvodná výška
+const zmenVysku = (f) => uprav(({ n }) => { const d = posunD(), p = posunNotu(n, skl.posun, d); f(p, najdi(n.id).s.tonina + d); Object.assign(n, posunNotu(p, -skl.posun, -d)); });
+const krok = (k) => zmenVysku((p, t) => { p.vyska = Math.max(7, Math.min(55, p.vyska + k)); p.alter = zToniny(t, p.vyska); });
+const kresliDlzku = (d) => uprav(({ n, s, c }) => { n.dlzka = d; });
+$("u-hore").onclick = () => krok(1); $("u-dole").onclick = () => krok(-1); $("u-oktH").onclick = () => krok(7); $("u-oktD").onclick = () => krok(-7);
+for (const b of $("u-posuvka").children) b.onclick = () => zmenVysku((p) => { p.alter = +b.dataset.a; });
+$("u-dlzka").replaceChildren(...DLZKY.map(([d, t]) => { const b = document.createElement("button"); b.className = "vedl"; b.dataset.d = d; b.textContent = t; b.onclick = () => kresliDlzku(d); return b; }), Object.assign(document.createElement("button"), { className: "vedl", textContent: "Bodka", onclick: () => { const d = najdi(vybrana).n.dlzka; if (d !== "x") kresliDlzku(d.endsWith(".") ? d.replace(/\.+$/, "") : d + "."); } }));
+const novaNota = (n, zm) => ({ id: novyId(), os: n.os, vyska: n.vyska, alter: n.alter, dlzka: n.dlzka, ...zm });
+$("u-akord").onclick = () => uprav(({ s, c, n }) => { const v = (n.pomlcka ? 34 : n.vyska) + 2, x = novaNota(n, { vyska: v, alter: zToniny(s.tonina, v) }); c.noty.push(x); return x.id; });
+$("u-za").onclick = () => uprav(({ s, ci, n }) => { const x = novaNota(n, {}); if (n.pomlcka) Object.assign(x, { vyska: 34, alter: zToniny(s.tonina, 34) }); s.stlpce.splice(ci + 1, 0, { noty: [x] }); return x.id; });
+$("u-osnova").onclick = () => uprav(({ s, c, n }) => { const os = (n.os + 1) % s.casti.flat().length, v = s.kluc[os][0] === "F" ? 22 : 34, x = novaNota(n, { os, vyska: v, alter: zToniny(s.tonina, v) }); c.noty.push(x); return x.id; });
+$("u-pomlcka").onclick = () => uprav(({ s, n }) => { if (n.pomlcka) { delete n.pomlcka; n.vyska = s.kluc[n.os][0] === "F" ? 22 : 34; n.alter = zToniny(s.tonina, n.vyska); } else n.pomlcka = true; });
+$("u-ciara").onclick = () => uprav(({ s, ci }) => { if (s.stlpce[ci + 1]?.ciara) s.stlpce.splice(ci + 1, 1); else s.stlpce.splice(ci + 1, 0, { ciara: "barline" }); });
+$("u-zmaz").onclick = () => uprav(({ s, ci, c, ni }) => { c.noty.splice(ni, 1); const d = c.noty[Math.min(ni, c.noty.length - 1)] ?? s.stlpce.slice(0, ci).reverse().find((q) => q.noty)?.noty[0] ?? s.stlpce.slice(ci + 1).find((q) => q.noty)?.noty[0]; if (!c.noty.length) s.stlpce.splice(ci, 1); return d?.id ?? null; });
+$("u-spat").onclick = () => { if (!historia.length) return; skl.sekcie = JSON.parse(historia.pop()); zmena(); vykresli(); };
+$("u-hotovo").onclick = () => { const q = vybrana && najdi(vybrana); if (q?.n.neiste) { delete q.n.neiste; zmena(); $("n-noty").querySelector(`#${vybrana}`)?.classList.remove("neista"); } vybrana = null; ukazVybranu(); };
+function zmenToninu(k) { uprav(({ s }) => { const nova = Math.max(-7, Math.min(7, s.tonina + k)); for (const n of vsetky(s)) if (!n.pomlcka && n.alter === zToniny(s.tonina, n.vyska)) n.alter = zToniny(nova, n.vyska); s.tonina = nova; }); if (najdi(vybrana)?.si === 0 && skl.posun) vykresli(); }
+$("u-tonM").onclick = () => zmenToninu(-1); $("u-tonP").onclick = () => zmenToninu(1);
+
+$("n-noty").onclick = (e) => {
+  let naj = null; const s = e.target.closest(".osnova"); if (!s) return;
+  for (const g of s.querySelectorAll(".note .notehead, .rest")) { const r = g.getBoundingClientRect(), v = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)) + Math.hypot((r.left + r.right) / 2 - e.clientX, (r.top + r.bottom) / 2 - e.clientY) * 0.1; if (v < 26 && (!naj || v < naj.v)) { const id = g.closest(".note, .rest").id; if (/^n\d+$/.test(id)) naj = { v, id }; } }
+  vybrana = naj?.id ?? null; ukazVybranu(); if (naj) { const r = $("n-noty").querySelector(`#${naj.id}`).getBoundingClientRect(), dno = innerHeight - $("n-uprava").offsetHeight - 30; if (r.bottom > dno) scrollBy({ top: r.bottom - dno + 40, behavior: "smooth" }); }
+};
+const posun = (n) => { skl.posun = Math.max(-11, Math.min(11, skl.posun + n)); zmena(); vykresli(); }; $("n-nizsie").onclick = () => posun(-1); $("n-vyssie").onclick = () => posun(1);
+let sirkaTeraz = 0; new ResizeObserver(() => { const w = $("n-noty").clientWidth; if (skl && w && Math.abs(w - sirkaTeraz) > 20) { const prve = !sirkaTeraz; sirkaTeraz = w; if (!prve) vykresli(); } }).observe($("n-noty"));
+
+// ---------- súbory ----------
+export const musicXml = (s) => new Blob([doXml(s.sekcie, { posun: s.posun, nazov: s.nazov.trim() || "Skladba" })], { type: "application/vnd.recordare.musicxml+xml" });
+/** Noty na strany A4. Strana sa láme len medzi riadkami nôt. */
+export async function notyPdf(s) {
+  const sirka = PW - 2 * OKRAJ, p = Object.assign(document.createElement("canvas"), { width: PW, height: PH }), c = p.getContext("2d"), obrazky = [], nazov = s.nazov.trim() || "Skladba", box = Object.assign(document.createElement("div"), { className: "meranie" }); box.style.width = sirka + "px"; document.body.append(box);
+  const nova = () => { c.fillStyle = "#fff"; c.fillRect(0, 0, PW, PH); }, uloz = async () => obrazky.push(await new Promise((ok) => p.toBlob(ok, "image/jpeg", 0.92))); nova(); let y = OKRAJ;
+  c.fillStyle = "#111"; c.font = "700 54px Arial, sans-serif"; c.textBaseline = "top"; let r = ""; for (const w of [...nazov.split(/\s+/), null]) { if (w === null || (r && c.measureText(r + " " + w).width > sirka)) { c.fillText(r, OKRAJ, y); y += 64; r = w ?? ""; } else r += (r ? " " : "") + w; } y += 20; let prazdna = true;
+  try {
+    for (const q of s.sekcie) {
+      if (!q.stlpce.some((z) => z.noty)) continue; vlozSvg(box, await nakresli(doXml([q], { posun: s.posun, d: posunKvint(s.sekcie[0].tonina, s.posun) }), sirka, 80), q); const svg = box.querySelector("svg"); svg.style.color = "#000"; svg.style.width = sirka + "px"; svg.style.height = "auto";
+      const R = svg.getBoundingClientRect(), pasy = [...svg.querySelectorAll("g.system")].map((g) => { const b = g.getBoundingClientRect(); return { a: b.top - R.top, z: b.bottom - R.top }; }), rez = pasy.map((b, i) => [i ? (pasy[i - 1].z + b.a) / 2 : Math.max(0, b.a - 12), i + 1 < pasy.length ? (b.z + pasy[i + 1].a) / 2 : Math.min(R.height, b.z + 12)]);
+      svg.setAttribute("width", sirka); svg.setAttribute("height", R.height); const u = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" })), img = new Image(); await new Promise((ok, zle) => { img.onload = ok; img.onerror = () => zle(new Error("noty sa nedajú vložiť do PDF")); img.src = u; });
+      for (const [a, z] of rez) { const v = z - a; if (y + v > PH - OKRAJ && !prazdna) { await uloz(); nova(); y = OKRAJ; } c.save(); c.beginPath(); c.rect(0, y, PW, v); c.clip(); c.drawImage(img, OKRAJ, y - a, sirka, R.height); c.restore(); y += v; prazdna = false; } y += 30; URL.revokeObjectURL(u); }
+    await uloz(); return { blob: await zlozPdf(nazov, obrazky), stran: obrazky.length, nahlad: obrazky[0] };
+  } finally { box.remove(); p.width = p.height = 0; }
+}
