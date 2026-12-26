@@ -30,6 +30,7 @@ try {
     const n0 = await js(`return ${pocet}`), m0 = await vyber(0); over("noty: počet a prvá nota", `${n0}, ${m0}`); await kresli(); await fot("noty-oprava.png");
     await klik("u-hore"); await kresli(); over("noty: vyššie", await js(`return document.getElementById('u-meno').textContent`)); await klik("u-spat"); await kresli(); over("noty: vrátenie", await js(`return document.getElementById('u-meno').textContent===${JSON.stringify(m0)}`));
     await klik("u-za"); await kresli(); over("noty: pridanie", await js(`return ${pocet}===${n0}+1`)); await klik("u-zmaz"); await kresli(); over("noty: zmazanie", await js(`return ${pocet}===${n0}`)); await klik("u-hotovo");
+    await vyber(0); await js(`const t=document.getElementById("u-text");t.value="Skúš-";t.dispatchEvent(new Event("change"))`); await kresli(); over("noty: oprava textu", await js(`return [...document.querySelectorAll("#n-noty .syl")].some(e=>e.textContent.includes("Skúš"))`)); await fot("noty-text.png"); await klik("u-hotovo");
     await klik("n-nizsie"); await klik("n-nizsie"); await kresli(); over("noty: o 2 nižšie", await vyber(0)); await fot("noty-nizsie.png"); await klik("u-hotovo");
     await klik("n-pdf"); over("noty: PDF", await pockaj(`document.getElementById('d-subor').open`)); writeFileSync(join(von, "noty.pdf"), Buffer.from(await js(b64), "base64")); await klik("ds-zavri");
     await klik("n-xml"); await pockaj(`document.getElementById('d-subor').open`); writeFileSync(join(von, "noty.musicxml"), Buffer.from(await js(b64), "base64")); await klik("ds-zavri");

@@ -78,7 +78,7 @@ function obluky(s) {
 
 /** Jedna časť (1 alebo 2 osnovy) ako obsah <part>. prazdne = časť v tejto sekcii nehrá. */
 function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl }) {
-  const dva = cast.map((os) => maDva(tt, os)), ton = s.tonina + d, celySpev = s.bezNoziciek; let menovatel = null, von = "";
+  const prveSlovo = {}; const dva = cast.map((os) => maDva(tt, os)), ton = s.tonina + d, celySpev = s.bezNoziciek; let menovatel = null, von = "";
   const bezna = (() => { const p = new Map(); for (const t of tt) p.set(t.dlzka, (p.get(t.dlzka) ?? 0) + 1); return [...p].sort((a, b) => b[1] - a[1])[0]?.[0]; })(); let stav = {};
   tt.forEach((tk, ti) => {
     let m = ""; if (ti === 0 || tk.takt) { menovatel = tk.takt ?? menovatel; const poc = menovatel ? Math.round(bezna / (4 * Q / menovatel)) : 0;
@@ -86,6 +86,8 @@ function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl }) {
     if (ti === 0 && !zaciatok) m = `<print new-system="yes"/>` + m; if (tk.opakuj) m += `<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>`;
     if (ti === 0 || !celySpev || tt[ti - 1].ciara) stav = {}; let cas = 0;
     const naCas = (t) => { if (t < cas) m += `<backup>${el("duration", cas - t)}</backup>`; else if (t > cas) m += `<forward>${el("duration", t - cas)}</forward>`; cas = t; };
+    // text patrí najvyššej note stĺpca v osnove, pod ktorou je napísaný
+    const slova = new Map(); for (const c of tk.stlpce) { const t = s.stlpce[c.i]?.text; if (!t || !cast.includes(t.os)) continue; const n1 = c.noty.filter((q) => q.os === t.os && !q.pomlcka).sort((a, b) => b.vyska - a.vyska)[0]; if (n1) slova.set(n1, t.r.map((r, v) => { if (!r) return ""; const pred = prveSlovo[v], po = r.endsWith("-"); prveSlovo[v] = po; return `<lyric number="${v + 1}">${el("syllabic", pred ? (po ? "middle" : "end") : po ? "begin" : "single")}${el("text", zn(po ? r.slice(0, -1) : r))}</lyric>`; }).join("")); }
     // posuvky v poradí, ako idú za sebou v čase
     const znak = new Map(); for (const c of tk.stlpce) for (const q of c.noty) if (!q.pomlcka && cast.includes(q.os)) { const p = posunNotu(q, n, d), k = q.os * 100 + p.vyska, ma = stav[k] ?? zToniny(ton, p.vyska); if (p.alter !== ma) znak.set(q, POSUVKA[p.alter]); stav[k] = p.alter; }
     cast.forEach((os, k) => hlasy(tk, os, dva[k]).forEach((h, hi) => { if (!h.length) return; naCas(0);
@@ -99,7 +101,7 @@ function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl }) {
           if (p) { if (celySpev) x += el("stem", "none"); else if (dva[k] && typ !== "whole" && typ !== "breve") x += el("stem", hi ? "down" : "up"); } if (q.dlzka === "x") x += el("notehead", "normal"); if (cast.length > 1) x += el("staff", k + 1);
           if (!qi && tram[gi] !== null) { const l = tram[gi - 1] === tram[gi], r = tram[gi + 1] === tram[gi]; if (l || r) x += `<beam number="1">${l && r ? "continue" : l ? "end" : "begin"}</beam>`; }
           const ob = [...b.map((z) => z.ta ? `<tied type="stop"/>` : `<slur type="stop" number="${z.c % 6 + 1}"/>`), ...a.map((z) => z.ta ? `<tied type="start"/>` : `<slur type="start" number="${z.c % 6 + 1}"/>`)].join(""); if (ob) x += el("notations", ob);
-          m += `<note id="${q.id}">${x}</note>`; }); cas = g.t + dl; }); }));
+          const slovo = g.noty.map((z) => slova.get(z)).find(Boolean); if (slovo && !qi) x += slovo; m += `<note id="${q.id}">${x}</note>`; }); cas = g.t + dl; }); }));
     naCas(tk.dlzka); const posl = ti === tt.length - 1, st = tk.ciara === "bolddoublebarline" || (posl && koniec) ? "light-heavy" : /repeatEnd/i.test(tk.ciara ?? "") ? "light-heavy" : tk.ciara === "doublebarline" || (posl && !tk.ciara) ? "light-light" : tk.ciara ? "regular" : celySpev ? "none" : "regular";
     m += `<barline location="right">${el("bar-style", st)}${/repeatEnd/i.test(tk.ciara ?? "") ? `<repeat direction="backward"/>` : ""}</barline>`; von += `<measure number="${prvyTakt + ti}">${m}</measure>`;
   });
@@ -122,7 +124,7 @@ export function zlozSustavu(casti) {
   let os = 0; const poradie = casti.map((c) => { const z = os; os += c.osnov; return z; }), hl = casti.reduce((a, c, i) => c.osnov > casti[a].osnov ? i : a, 0);
   const st = casti.map((c, i) => { const r = c.stlpce.map((q) => q.noty ? { x: q.x == null ? null : c.x0 + q.x / c.k, noty: q.noty.map((n) => ({ ...n, os: n.os + poradie[i] })) } : { ...q, x: null }); r.forEach((q, j) => { if (q.x !== null) return; let a = j, b = j; while (a >= 0 && r[a].x === null) a--; while (b < r.length && r[b].x === null) b++; const xa = r[a]?.x ?? c.x0, xb = r[b]?.x ?? c.x0 + 1280 / c.k; q.x = xa + (xb - xa) * (j - a) / (b - a); }); return r; });
   const zaklad = st[hl], sk = casti[hl].s / casti[hl].k; st.forEach((r, i) => { if (i === hl) return; for (const q of r) { if (!q.noty) continue; let naj = null; for (const z of zaklad) if (z.noty && !z.noty.some((n) => q.noty.some((m) => m.os === n.os)) && Math.abs(z.x - q.x) < sk * 1.4 && (!naj || Math.abs(z.x - q.x) < Math.abs(naj.x - q.x))) naj = z; if (naj) naj.noty.push(...q.noty); else { const k = zaklad.findIndex((z) => z.x > q.x); zaklad.splice(k < 0 ? zaklad.length : k, 0, q); } } });
-  return { casti: casti.map((c, i) => Array.from({ length: c.osnov }, (_, k) => poradie[i] + k)), kluc: casti.flatMap((c) => c.kluc), tonina: casti[hl].tonina, bezNoziciek: casti.some((c) => c.bezNoziciek) && !casti.some((c) => c.rytmus), okraj: casti[hl].okraj, stlpce: zaklad.map(({ x, ...q }) => q) };
+  return { casti: casti.map((c, i) => Array.from({ length: c.osnov }, (_, k) => poradie[i] + k)), kluc: casti.flatMap((c) => c.kluc), tonina: casti[hl].tonina, bezNoziciek: casti.some((c) => c.bezNoziciek) && !casti.some((c) => c.rytmus), okraj: casti[hl].okraj, stlpce: zaklad };
 }
 /** Sústavy s rovnakou stavbou za sebou sú jedna súvislá časť skladby. */
 export function spojSustavy(s) {

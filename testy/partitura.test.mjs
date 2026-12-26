@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { doXml, menoNoty, posunKvint, posunNotu, podozrive, poltony, spojSustavy, takty, zlozSustavu, zToniny } from "../web/partitura.js";
+import { priradText } from "../web/text-not.js"; import { doXml, menoNoty, posunKvint, posunNotu, podozrive, poltony, spojSustavy, takty, zlozSustavu, zToniny } from "../web/partitura.js";
 const n = (id, m, dlzka = "4", os = 0) => { const s = "CDEFGAB".indexOf(m[0]), a = m[1] === "#" ? 1 : m[1] === "b" ? -1 : 0; return { id, os, vyska: +m.at(-1) * 7 + s, alter: a, dlzka }; };
 const sek = (stlpce, x = {}) => ({ casti: [[0]], kluc: ["G2"], tonina: 0, bezNoziciek: false, stlpce, ...x });
 test("o 2 nižšie: C, G, A, F = B, F, G, Es", () => { const d = posunKvint(0, -2); assert.deepEqual(["C5", "G4", "A4", "F4"].map((m) => menoNoty(posunNotu(n("a", m), -2, d))), ["B4", "F4", "G4", "Es4"]); });
@@ -9,4 +9,10 @@ test("hlasy s rôznou dĺžkou držia čas", () => { const [t] = takty(sek([{ no
 test("takt so zlým počtom dôb sa označí", () => { const c = (...m) => m.map((x, i) => ({ noty: [n("q" + i, x)] })), b = { ciara: "barline" }; const s = sek([{ takt: 4 }, ...c("C4", "D4", "E4"), b, ...c("C4", "D4"), b, ...c("C4", "D4", "E4"), b, ...c("C4", "D4", "E4"), b]); assert.deepEqual([...podozrive(s)], [1]); });
 test("žalm: každý stĺpec zvlášť, posuvka len raz do čiary", () => { const x = doXml([sek([{ noty: [n("a", "F#4", "0")] }, { noty: [n("b", "F#4", "x")] }, { ciara: "barline" }, { noty: [n("c", "F#4", "1")] }], { bezNoziciek: true })]); assert.equal((x.match(/<measure /g)).length, 3); assert.equal(x.match(/<accidental>sharp/g).length, 2); assert.match(x, /<type>breve/); });
 test("spev a organ sa zlúčia podľa polohy", () => { const c = (osnov, x, m) => ({ osnov, x0: 0, k: 1, s: 10, kluc: osnov > 1 ? ["G2", "F4"] : ["G2"], tonina: 0, bezNoziciek: true, stlpce: x.map((q, i) => ({ x: q, noty: [n(m + i, "C4")] })) }); const s = zlozSustavu([c(1, [100, 200, 300], "s"), c(2, [102, 305], "o")]); assert.deepEqual(s.casti, [[0], [1, 2]]); assert.deepEqual(s.stlpce.map((q) => q.noty.length), [2, 1, 2]); });
+test("slabiky patria k notám, text za recitačnou notou jej ostane", () => {
+  const st = [100, 200, 260].map((x, i) => ({ x, noty: [n("a" + i, "C4", i ? "4" : "0")] })), q = (t, x0, x1) => ({ t, x0, x1 });
+  priradText(st, [{ os: 0, kde: "pod", riadky: [[q("pastier,", 80, 125), q("nič", 135, 150), q("mi", 158, 168), q("ne-", 192, 208), q("chý.", 250, 272)]] }], 10);
+  assert.deepEqual(st.map((c) => c.text.r[0]), ["pastier, nič mi", "ne-", "chý."]);
+  const x = doXml([sek(st, { bezNoziciek: true })]); assert.match(x, /<syllabic>begin<\/syllabic><text>ne<\/text>/); assert.match(x, /<syllabic>end<\/syllabic><text>chý\.<\/text>/);
+});
 test("riadky jednej skladby sa spoja, žalm po hrubej čiare nie", () => { const a = () => sek([{ noty: [n("a", "C4")] }, { ciara: "barline" }]), k = () => sek([{ noty: [n("a", "C4")] }, { ciara: "bolddoublebarline" }]); assert.equal(spojSustavy([a(), a(), k(), a()]).length, 1); const z = (x) => ({ ...x, bezNoziciek: true }); assert.equal(spojSustavy([a(), a(), k(), a()].map((x) => z(structuredClone(x)))).length, 2); });
