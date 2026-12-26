@@ -67,6 +67,8 @@ export function zlozSkladbu(riadky) {
   }
   // dva akordy nesmú stáť na tom istom mieste
   for (const r of von) r.akordy.sort((x, y) => x.poz - y.poz);
+  // dva akordy písané tesne za sebou na začiatku slova: prvý patrí do medzery pred slovom, druhý na jeho začiatok
+  for (const r of von) for (let j = 1; j < r.akordy.length; j++) { const [x, y] = [r.akordy[j - 1], r.akordy[j]]; if (!x.tvar || !y.tvar || y.poz - x.poz > 1 || !(j < 2 || r.akordy[j - 2].poz < x.poz - 1)) continue; if (r.text[x.poz - 1] === " " && /\p{L}/u.test(r.text[x.poz] ?? "")) { y.poz = x.poz; x.poz -= 1; } }
   for (const r of von) for (let j = 1; j < r.akordy.length; j++) if (r.akordy[j].poz <= r.akordy[j - 1].poz) r.akordy[j].poz = r.akordy[j - 1].poz + 1;
   return { zapis, riadky: von };
 }

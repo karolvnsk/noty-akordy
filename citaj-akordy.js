@@ -36,7 +36,8 @@ export async function precitajAkordy(fotky, hlas = () => {}) {
         await w.setParameters({ tessedit_pageseg_mode: "8", tessedit_char_whitelist: AKORDOVE_ZNAKY });
         for (const r of riadky) await spresni(w, platno, r);
         const dobre = riadky.filter((r) => jeAkordovy(r.slova) || r.istota >= 55 || r.istota >= 35 && r.slova.some((x) => x.istota > 70 && x.text.replace(/[^\p{L}]/gu, "").length >= 4)); // smeti z okolia papiera
-        if (diery?.length) { for (const r of dobre.filter((r) => jeAkordovy(r.slova))) dobre.splice(dobre.indexOf(r), 1); priradDiery(dobre, diery, znaky ?? []); } vsetky.push(...(znaky ? pripojZnaky(dobre, znaky, `${n}.${s}`) : dobre)); platno.width = platno.height = 0;
+        if (diery?.length) { for (const r of dobre.filter((r) => jeAkordovy(r.slova))) dobre.splice(dobre.indexOf(r), 1); priradDiery(dobre, diery, znaky ?? []); } if (znaky && !horne) for (const r of dobre.filter((r) => jeAkordovy(r.slova) && r.slova.filter((s) => s.istota < 90).length > r.slova.length / 2)) dobre.splice(dobre.indexOf(r), 1); // zvyšky ťahov, nie tlačené akordy
+        vsetky.push(...(znaky ? pripojZnaky(dobre, znaky, `${n}.${s}`) : dobre)); platno.width = platno.height = 0;
       }
     }
   } finally { await w.terminate(); }
@@ -122,6 +123,8 @@ function pripojZnaky(riadky, znaky, stlpec) {
   for (const k of znaky) { const x = (k.x0 + k.x1) / 2, y = (k.y0 + k.y1) / 2; let naj = null;
     for (const r of texty) { const s = r.slova.reduce((a, b) => (Math.max(b.x0 - x, x - b.x1, 0) < Math.max(a.x0 - x, x - a.x1, 0) ? b : a)), d = (s.y0 + s.y1) / 2 - y; if (d > (k.tlac ? 0 : v * 0.3) && d < v * 3.2 && (!naj || d < naj.d)) naj = { d, r }; }
     if (naj) (naj.r.rukou ??= []).push(k); else volne.push(k); }
+  // osamotený znak vysoko nad riadkom (akord dopísaný nad iný akord) patrí k najbližšiemu riadku pod ním
+  for (const k of [...volne]) { if (k.x1 - k.x0 < v * 0.4) { volne.splice(volne.indexOf(k), 1); continue; } const y = (k.y0 + k.y1) / 2; if (volne.some((q) => q !== k && Math.abs((q.y0 + q.y1) / 2 - y) < v)) continue; const r = texty.map((r) => ({ r, d: r.bbox.y0 - y })).filter((q) => q.d > 0 && q.d < v * 5).sort((a, b) => a.d - b.d)[0]; if (r) { (r.r.rukou ??= []).push(k); volne.splice(volne.indexOf(k), 1); } }
   const rady = []; for (const k of volne.sort((a, b) => a.y0 - b.y0)) { const r = rady.at(-1); if (r && k.y0 < r.at(-1).y1 - v * 0.2) r.push(k); else rady.push([k]); }
   const von = [...riadky]; for (const r of rady) if (r.length > 1) von.push({ stlpec, slova: [], rukou: r, bbox: { y0: r[0].y0 } });
   return von.sort((a, b) => a.bbox.y0 - b.bbox.y0);
