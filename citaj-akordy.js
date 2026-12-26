@@ -1,5 +1,5 @@
 // Prečíta fotku skladby s akordmi cez Tesseract priamo v telefóne.
-import { pripravStranu, vyrez } from "./obraz.js";
+import { pripravStranu, vyrez, tvary } from "./obraz.js";
 import { znakyPera } from "./ruka.js";
 import { jeAkord, jeAkordovy, opravAkord, podielAkordov, zlozSkladbu } from "./skladba.js";
 const LIB = new URL("./lib/tesseract/", import.meta.url).href;
@@ -24,7 +24,7 @@ export async function precitajAkordy(fotky, hlas = () => {}) {
       for (const [s, { text: platno, pero }] of platna.entries()) {
         cast = fotky.length > 1 ? `Čítam stranu ${n + 1} z ${fotky.length}` : "Čítam stranu";
         let znaky = null;
-        if (pero) { hlas("Hľadám akordy písané perom"); const z = znakyPera(pero); if (await suTlacene(w, pero, z)) { const c = platno.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; c.drawImage(pero, 0, 0); c.globalCompositeOperation = "source-over"; } else znaky = z.map((k) => ({ ...k, nahlad: nahladZnaku(pero, k) })); pero.width = 0; }
+        if (pero) { hlas("Hľadám akordy písané perom"); const z = znakyPera(pero); const tlac = await suTlacene(w, pero, z); if (tlac && vRiadku(platno, z)) { await precitajTlac(w, pero, z, tlac); znaky = z; } else if (tlac) { const c = platno.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; c.drawImage(pero, 0, 0); c.globalCompositeOperation = "source-over"; } else znaky = z.map((k) => ({ ...k, nahlad: nahladZnaku(pero, k) })); pero.width = 0; }
         await w.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1", tessedit_char_whitelist: "" });
         const { data } = await w.recognize(platno, {}, { blocks: true, text: false });
         const riadky = riadkyZ(data).map((l) => ({ stlpec: `${n}.${s}`, bbox: l.bbox, istota: l.confidence, slova: l.words.map((x) => naSlovo(x)) }));
@@ -71,15 +71,31 @@ async function spresni(w, platno, r) {
 
 // Farebne vytlačené akordy (napríklad modré) sa čítajú ako tlač. Tlač prečíta Tesseract po celých riadkoch s istotou, rukopis nie.
 async function suTlacene(w, pero, znaky) {
-  if (!znaky.length) return true;
+  if (!znaky.length) return [];
   await w.setParameters({ tessedit_pageseg_mode: "6", tessedit_char_whitelist: AKORDOVE_ZNAKY, preserve_interword_spaces: "1" });
   const { data } = await w.recognize(pero, {}, { blocks: true }), slova = data.blocks.flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
   const iste = slova.filter((s) => s.confidence >= 70 && /^[A-H]/.test(s.text) && jeAkord(opravAkord(s.text))), kryte = znaky.filter((k) => iste.some((s) => { const x = (k.x0 + k.x1) / 2, y = (k.y0 + k.y1) / 2; return x >= s.bbox.x0 && x <= s.bbox.x1 && y >= s.bbox.y0 && y <= s.bbox.y1; }));
-  if (kryte.length >= znaky.length * 0.4) return true;
+  if (kryte.length >= znaky.length * 0.4) return iste;
   // odhad pre obrazovku s otázkami
   await w.setParameters({ tessedit_pageseg_mode: "8" });
   for (const k of znaky) { const h = k.y1 - k.y0 + 1, q = vyrez(pero, k.x0 - 2, k.y0 - 2, k.x1 - k.x0 + 5, h + 4, Math.max(1, Math.min(3, 50 / h)), 24), { data: d } = await w.recognize(q); q.width = 0; const x = opravAkord(d.text.replace(/\s+/g, "")); if (d.confidence >= 75 && jeAkord(x)) k.tip = x; }
   return false;
+}
+
+// Stoja akordy priamo v riadku textu, len trochu vyššie ako slovo, ku ktorému patria?
+function vRiadku(platno, znaky) {
+  const p = tvary(platno).zoznam.filter((k) => k.n > 30), v = p.map((k) => k.y1 - k.y0 + 1).sort((a, b) => a - b)[Math.floor(p.length / 2)] ?? 0;
+  return znaky.filter((k) => p.some((q) => q.y1 - q.y0 > v * 0.6 && q.x0 - k.x1 > -v * 0.3 && q.x0 - k.x1 < v * 2.5 && Math.min(q.y1, k.y1) - Math.max(q.y0, k.y0) > (k.y1 - k.y0) * 0.12 && (q.y0 + q.y1) / 2 - (k.y0 + k.y1) / 2 < v * 1.3)).length > znaky.length * 0.5;
+}
+
+// Každý akord sa prečíta trikrát (celý riadok, výrez ako riadok, výrez ako slovo) a rozhodne väčšina.
+async function precitajTlac(w, pero, znaky, slova) {
+  for (const k of znaky) {
+    const hlasy = slova.filter((s) => (k.x0 + k.x1) / 2 >= s.bbox.x0 && (k.x0 + k.x1) / 2 <= s.bbox.x1 && (k.y0 + k.y1) / 2 >= s.bbox.y0 && (k.y0 + k.y1) / 2 <= s.bbox.y1).map((s) => ({ t: opravAkord(s.text), c: s.confidence })), h = k.y1 - k.y0 + 1;
+    for (const rezim of ["7", "8"]) { await w.setParameters({ tessedit_pageseg_mode: rezim }); const q = vyrez(pero, k.x0 - 2, k.y0 - 2, k.x1 - k.x0 + 5, h + 4, Math.max(0.6, Math.min(3, 45 / h)), 24), { data } = await w.recognize(q); q.width = 0; hlasy.push({ t: opravAkord(data.text.replace(/\s+/g, "")), c: data.confidence }); }
+    const body = new Map(); for (const x of hlasy) if (jeAkord(x.t)) body.set(x.t, (body.get(x.t) ?? 0) + 50 + x.c);
+    const [naj] = [...body].sort((a, b) => b[1] - a[1]); k.tlac = naj?.[0] ?? (hlasy[0].t || "?"); k.neiste = !naj || naj[1] < 180;
+  }
 }
 
 function nahladZnaku(pero, k) { const w = k.x1 - k.x0 + 1, h = k.y1 - k.y0 + 1, q = vyrez(pero, k.x0, k.y0, w, h, 56 / Math.max(w, h), 8), u = q.toDataURL("image/png"); q.width = 0; return u; }
@@ -88,7 +104,7 @@ function nahladZnaku(pero, k) { const w = k.x1 - k.x0 + 1, h = k.y1 - k.y0 + 1, 
 function pripojZnaky(riadky, znaky, stlpec) {
   const texty = riadky.filter((r) => !jeAkordovy(r.slova)), vysky = texty.flatMap((r) => r.slova.map((s) => s.y1 - s.y0)).sort((a, b) => a - b), v = vysky[Math.floor(vysky.length / 2)] ?? 40, volne = [];
   for (const k of znaky) { const x = (k.x0 + k.x1) / 2, y = (k.y0 + k.y1) / 2; let naj = null;
-    for (const r of texty) { const s = r.slova.reduce((a, b) => (Math.max(b.x0 - x, x - b.x1, 0) < Math.max(a.x0 - x, x - a.x1, 0) ? b : a)), d = (s.y0 + s.y1) / 2 - y; if (d > v * 0.3 && d < v * 3.2 && (!naj || d < naj.d)) naj = { d, r }; }
+    for (const r of texty) { const s = r.slova.reduce((a, b) => (Math.max(b.x0 - x, x - b.x1, 0) < Math.max(a.x0 - x, x - a.x1, 0) ? b : a)), d = (s.y0 + s.y1) / 2 - y; if (d > (k.tlac ? 0 : v * 0.3) && d < v * 3.2 && (!naj || d < naj.d)) naj = { d, r }; }
     if (naj) (naj.r.rukou ??= []).push(k); else volne.push(k); }
   const rady = []; for (const k of volne.sort((a, b) => a.y0 - b.y0)) { const r = rady.at(-1); if (r && k.y0 < r.at(-1).y1 - v * 0.2) r.push(k); else rady.push([k]); }
   const von = [...riadky]; for (const r of rady) if (r.length > 1) von.push({ stlpec, slova: [], rukou: r, bbox: { y0: r[0].y0 } });
