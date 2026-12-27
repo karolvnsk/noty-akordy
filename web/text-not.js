@@ -21,7 +21,8 @@ export function pasMedzi(o, dolna, dalsia, sama) {
   if (!dalsia) return null; const x = (Math.max(dolna.x0, dalsia.x0) + Math.min(dolna.x1, dalsia.x1)) / 2, medzera = (dalsia.y(x)[0] - dolna.y(x)[4]) / dolna.s, od = sama ? 8 : 1.2; return medzera < od + 10 ? null : pas(o, 0, "slohy", dolna, od, medzera - 6.6);
 }
 /** Slohy z viacerých miest strany: opraví zle prečítané čísla podľa poradia a zoradí ich. */
-export function zoradSlohy(slohy) {
+export function zoradSlohy(vsetky) {
+  const videne = new Set(), slohy = vsetky.filter((t) => { const k = t.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase(); if (k.length < 24) return true; return !videne.has(k) && videne.add(k); }); // medzi osnovami aj pod nimi sa tá istá sloha môže prečítať dvakrát
   const c = slohy.map((t) => { const m = /^(\d{1,2})\. /.exec(t); return m ? { n: +m[1], t: t.slice(m[0].length) } : { n: null, t }; });
   c.forEach((q, i) => { const p = c[i - 1]?.n, d = c[i + 1]?.n; if (q.n > 9 && p != null && q.n > p + 2 && [p + 1, p + 2].includes(q.n % 10)) q.n %= 10; else if (q.n > 20 && p == null && d != null && q.n % 10 < d) q.n %= 10; else if (q.n != null && p != null && d != null && q.n <= p && d === p + 2) q.n = p + 1; });
   const cisla = c.map((q) => q.n); if (cisla.every((n) => n != null) && new Set(cisla).size === cisla.length) c.sort((a, b) => a.n - b.n);

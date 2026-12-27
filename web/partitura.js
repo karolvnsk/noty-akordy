@@ -40,6 +40,16 @@ export function takty(s) {
   if (akt.stlpce.length) zavri(null, null); return von;
 }
 
+/** Dlhý takt rozdelí na kúsky tam, kde sa všetky hlasy stretnú, aby sa na úzkej obrazovke zmestil do viacerých riadkov. */
+export function rozdelTakty(tt, najmenej = 4) {
+  return tt.flatMap((tk) => {
+    const kusy = []; let kon = 0, od = 0; const st = tk.stlpce;
+    st.forEach((c, i) => { if (i - od >= najmenej && st.length - i >= najmenej - 1 && c.t >= kon && c.t > st[i - 1].t) { kusy.push([od, i]); od = i; } for (const n of c.noty) kon = Math.max(kon, c.t + trvanie(n.dlzka)); });
+    if (!kusy.length) return [tk]; kusy.push([od, st.length]);
+    return kusy.map(([a, b], k) => { const t0 = st[a].t, posl = k === kusy.length - 1; return { ...tk, stlpce: st.slice(a, b).map((c) => ({ ...c, t: c.t - t0 })), dlzka: (posl ? tk.dlzka : st[b].t) - t0, takt: k ? null : tk.takt, opakuj: !k && tk.opakuj, ciara: posl ? tk.ciara : null, pokracuje: k > 0, delene: !posl }; });
+  });
+}
+
 /** Hlasy v jednej osnove taktu: [[{ t, noty }]] */
 function hlasy(tk, os, dva) {
   const v = [[], []], volny = [0, 0], prid = (h, t, noty) => { (v[h] ??= []).push({ t, noty }); volny[h] = Math.max(volny[h] ?? 0, t + Math.max(...noty.map((n) => trvanie(n.dlzka)))); };
@@ -97,14 +107,14 @@ function obluky(s) {
 }
 
 /** Jedna časť (1 alebo 2 osnovy) ako obsah <part>. prazdne = časť v tejto sekcii nehrá. */
-function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl }) {
-  const prveSlovo = {}; const dva = cast.map((os) => maDva(tt, os)), ton = s.tonina + d, celySpev = s.bezNoziciek; let menovatel = null, von = "";
-  const bezna = (() => { const p = new Map(); for (const t of tt) p.set(t.dlzka, (p.get(t.dlzka) ?? 0) + 1); return [...p].sort((a, b) => b[1] - a[1])[0]?.[0]; })(); let stav = {};
+function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl, cele }) {
+  const prveSlovo = {}; const dva = cast.map((os) => maDva(cele, os)), ton = s.tonina + d, celySpev = s.bezNoziciek; let menovatel = null, von = "";
+  const bezna = (() => { const p = new Map(); for (const t of cele) p.set(t.dlzka, (p.get(t.dlzka) ?? 0) + 1); return [...p].sort((a, b) => b[1] - a[1])[0]?.[0]; })(); let stav = {};
   tt.forEach((tk, ti) => {
     let m = ""; if (ti === 0 || tk.takt) { menovatel = tk.takt ?? menovatel; const poc = menovatel ? Math.round(bezna / (4 * Q / menovatel)) : 0;
       m += el("attributes", (zaciatok && ti === 0 ? el("divisions", Q) : "") + (ti === 0 ? el("key", el("fifths", ton)) : "") + (tk.takt && poc ? el("time", el("beats", poc) + el("beat-type", menovatel)) : ti === 0 && !tk.takt ? `<time print-object="no">${el("senza-misura", "")}</time>` : "") + (zaciatok && ti === 0 && cast.length > 1 ? el("staves", cast.length) : "") + (ti === 0 ? cast.map((os, k) => `<clef number="${k + 1}">${el("sign", s.kluc[os][0])}${el("line", s.kluc[os][1])}</clef>`).join("") : "")); }
     if (ti === 0 && !zaciatok) m = `<print new-system="yes"/>` + m; if (tk.opakuj) m += `<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>`;
-    if (ti === 0 || !celySpev || tt[ti - 1].ciara) stav = {}; let cas = 0;
+    if (ti === 0 || (!celySpev && !tk.pokracuje) || tt[ti - 1].ciara) stav = {}; let cas = 0;
     const naCas = (t) => { if (t < cas) m += `<backup>${el("duration", cas - t)}</backup>`; else if (t > cas) m += `<forward>${el("duration", t - cas)}</forward>`; cas = t; };
     // text patrí najvyššej note stĺpca v osnove, pod ktorou je napísaný
     const slova = new Map(); for (const c of tk.stlpce) { const t = s.stlpce[c.i]?.text; if (!t || !cast.includes(t.os)) continue; const n1 = c.noty.filter((q) => q.os === t.os && !q.pomlcka).sort((a, b) => b.vyska - a.vyska)[0]; if (n1) slova.set(n1, t.r.map((r, v) => { if (!r) return ""; const pred = prveSlovo[v], po = r.endsWith("-"); prveSlovo[v] = po; return `<lyric number="${v + 1}">${el("syllabic", pred ? (po ? "middle" : "end") : po ? "begin" : "single")}${el("text", zn(po ? r.slice(0, -1) : r))}</lyric>`; }).join("")); }
@@ -122,18 +132,18 @@ function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl }) {
           if (!qi && tram[gi] !== null) { const l = tram[gi - 1] === tram[gi], r = tram[gi + 1] === tram[gi]; if (l || r) x += `<beam number="1">${l && r ? "continue" : l ? "end" : "begin"}</beam>`; }
           const ob = [...b.map((z) => z.ta ? `<tied type="stop"/>` : `<slur type="stop" number="${z.c % 6 + 1}"/>`), ...a.map((z) => z.ta ? `<tied type="start"/>` : `<slur type="start" number="${z.c % 6 + 1}"/>`)].join(""); if (ob || q.predel) x += el("notations", ob + (q.predel ? el("articulations", "<breath-mark>tick</breath-mark>") : ""));
           const slovo = g.noty.map((z) => slova.get(z)).find(Boolean); if (slovo && !qi) x += slovo; m += `<note id="${q.id}">${x}</note>`; }); cas = g.t + dl; }); }));
-    naCas(tk.dlzka); const posl = ti === tt.length - 1, st = tk.ciara === "bolddoublebarline" || (posl && koniec) ? "light-heavy" : /repeatEnd/i.test(tk.ciara ?? "") ? "light-heavy" : tk.ciara === "doublebarline" || (posl && !tk.ciara) ? "light-light" : tk.ciara ? "regular" : celySpev ? "none" : "regular";
+    naCas(tk.dlzka); const posl = ti === tt.length - 1, st = tk.ciara === "bolddoublebarline" || (posl && koniec) ? "light-heavy" : /repeatEnd/i.test(tk.ciara ?? "") ? "light-heavy" : tk.ciara === "doublebarline" || (posl && !tk.ciara) ? "light-light" : tk.ciara ? "regular" : celySpev || tk.delene ? "none" : "regular";
     m += `<barline location="right">${el("bar-style", st)}${/repeatEnd/i.test(tk.ciara ?? "") ? `<repeat direction="backward"/>` : ""}</barline>`; von += `<measure number="${prvyTakt + ti}">${m}</measure>`;
   });
   return von;
 }
 
 /** Celá skladba alebo len jedna jej sekcia ako MusicXML. n = posun v poltónoch. */
-export function doXml(sekcie, { posun = 0, nazov = "", d = posunKvint(sekcie[0]?.tonina ?? 0, posun) } = {}) {
+export function doXml(sekcie, { posun = 0, nazov = "", d = posunKvint(sekcie[0]?.tonina ?? 0, posun), lam = false } = {}) {
   // časti s rovnakou úlohou v rôznych sekciách patria k sebe: jednotlivé osnovy odhora, klavír alebo organ spolu
   const kluce = (s) => { let j = 0, g = 0; return s.casti.map((c) => c.length > 1 ? `B${g++}` : `A${j++}`); }, vsetky = [...new Set(sekcie.flatMap(kluce))].sort();
-  const telo = Object.fromEntries(vsetky.map((k) => [k, ""])); let cislo = 1; const pripravene = sekcie.map((s) => ({ s, tt: takty(s), k: kluce(s), obl: obluky(s) })).filter((x) => x.tt.length);
-  pripravene.forEach(({ s, tt, k, obl }, si) => { for (const kk of vsetky) { const ci = k.indexOf(kk), cast = ci >= 0 ? s.casti[ci] : null, spol = { n: posun, d, zaciatok: si === 0, prvyTakt: cislo, koniec: si === pripravene.length - 1, obl };
+  const telo = Object.fromEntries(vsetky.map((k) => [k, ""])); let cislo = 1; const pripravene = sekcie.map((s) => { const cele = takty(s); return { s, cele, tt: lam && !s.bezNoziciek ? rozdelTakty(cele) : cele, k: kluce(s), obl: obluky(s) }; }).filter((x) => x.tt.length);
+  pripravene.forEach(({ s, cele, tt, k, obl }, si) => { for (const kk of vsetky) { const ci = k.indexOf(kk), cast = ci >= 0 ? s.casti[ci] : null, spol = { n: posun, d, zaciatok: si === 0, prvyTakt: cislo, koniec: si === pripravene.length - 1, obl, cele };
     if (cast) telo[kk] += castXml(s, cast, tt, spol); else { const dve = kk[0] === "B", prazdny = { ...s, kluc: dve ? ["G2", "F4"] : ["G2"], stlpce: [] }; telo[kk] += castXml(prazdny, dve ? [0, 1] : [0], tt.map((t) => ({ ...t, stlpce: [] })), spol); } } cislo += tt.length; });
   const meno = (k) => k[0] === "B" ? "Organ" : "Spev";
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n<score-partwise version="4.0">${nazov ? el("work", el("work-title", zn(nazov))) : ""}<identification><encoding><software>Noty a akordy</software></encoding></identification><part-list>${vsetky.map((k, i) => `<score-part id="P${i + 1}">${vsetky.length > 1 ? `<part-name print-object="no">${meno(k)}</part-name>` : "<part-name/>"}</score-part>`).join("")}</part-list>${vsetky.map((k, i) => `<part id="P${i + 1}">${telo[k]}</part>`).join("")}</score-partwise>`;
