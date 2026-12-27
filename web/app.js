@@ -261,7 +261,7 @@ async function naZber(f) { if (!zber.zapnute()) return []; const v = []; for (co
 // čo sa prečítalo, sa odloží hneď, skôr než to používateľ začne opravovať
 function zapamataj(s, plne, rezim) { if (plne.length) zber.nova(structuredClone({ ...s, fotky: [], denik: null }), plne, rezim).then(ukazZber).catch((x) => console.warn(x)); }
 async function ukazZber() {
-  const n = zber.nastavenie(); $("zber").textContent = n ? "Posielanie skladieb: zapnuté" : "Posielanie skladieb"; for (const c of ["", "n-"]) $(c + "zber-box").hidden = !n; if (!n) return;
+  const n = zber.nastavenie(); $("zber").textContent = n ? `Prihlásený: ${n.meno}` : "Prihlásiť sa"; for (const c of ["", "n-"]) $(c + "zber-box").hidden = !n; if (!n) return;
   const s = skladba, [z, caka] = await Promise.all([s && zber.stav(s), zber.caka()]).catch(() => [null, 0]), kolko = caka ? ` Čaká súborov: ${caka}.` : ""; if (s !== skladba) return;
   $("dz-stav").textContent = zber.poslednaChyba() ? zber.poslednaChyba() + kolko : caka ? "Odosielam." + kolko : "Všetko je odoslané.";
   if (z && !casovac) for (const c of ["", "n-"]) $(c + "zber-stav").textContent = zber.poslednaChyba() || (z.caka ? "Čaká na odoslanie." : z.hotovo ? "Odoslané ako skontrolované. Ďakujeme!" : z.znama ? "Fotka a prečítaná skladba sú odoslané." : "Táto skladba sa zatiaľ neposlala.");
@@ -269,11 +269,17 @@ async function ukazZber() {
 for (const c of ["", "n-"]) $(c + "zber-ok").onclick = async (e) => {
   const b = e.currentTarget, s = skladba; b.disabled = true; try { await ulozTeraz(); $(c + "zber-stav").textContent = "Pripravujem na odoslanie…"; const v = await vyrobPdf(); await zber.hotovo(s, v.blob); await ukazZber(); } catch (x) { hlas(`Skladbu sa nepodarilo pripraviť na odoslanie: ${x?.message ?? x}`, true); } finally { b.disabled = false; }
 };
-function oknoZberu() { const n = zber.nastavenie(); $("dz-vyp").hidden = !!n; $("dz-zap").hidden = !n; $("dz-kto").textContent = n?.meno ?? ""; $("dz-chyba").textContent = ""; }
-$("zber").onclick = () => { oknoZberu(); ukazZber(); zber.posli(); $("d-zber").showModal(); };
-$("dz-form").onsubmit = async (e) => { e.preventDefault(); if (!$("dz-suhlas").checked) { $("dz-chyba").textContent = "Najprv potvrď súhlas."; return; } $("dz-ok").disabled = true; $("dz-chyba").textContent = "Overujem kód…"; try { await zber.zapni($("dz-kod").value, $("dz-meno").value); $("dz-kod").value = ""; $("dz-suhlas").checked = false; oknoZberu(); ukazZber(); } catch (x) { $("dz-chyba").textContent = x.message; } finally { $("dz-ok").disabled = false; } };
+function oknoZberu() {
+  const n = zber.nastavenie(), dnu = n && !n.neplati; $("dz-vyp").hidden = dnu; $("dz-zap").hidden = !dnu; $("dz-titul").textContent = dnu ? "Posielanie skladieb" : "Prihlásenie"; $("dz-zavri").textContent = dnu ? "Zavrieť" : "Pokračovať bez prihlásenia";
+  $("dz-kto").textContent = n?.meno ?? ""; if (n?.neplati && !$("dz-meno").value) $("dz-meno").value = n.meno; $("dz-chyba").textContent = n?.neplati ? "Tvoj kód už neplatí. Vypýtaj si nový." : "";
+}
+const prihlasenie = () => { oknoZberu(); if (!$("d-zber").open) $("d-zber").showModal(); };
+$("zber").onclick = () => { prihlasenie(); ukazZber(); zber.posli(); };
+$("dz-form").onsubmit = async (e) => { e.preventDefault(); if (!$("dz-suhlas").checked) { $("dz-chyba").textContent = "Najprv potvrď súhlas."; return; } $("dz-ok").disabled = true; $("dz-chyba").textContent = "Overujem kód…"; try { await zber.zapni($("dz-kod").value, $("dz-meno").value); $("dz-kod").value = ""; $("dz-suhlas").checked = false; oknoZberu(); $("d-zber").close(); ukazZber(); } catch (x) { $("dz-chyba").textContent = x.message; } finally { $("dz-ok").disabled = false; } };
 $("dz-vypnut").onclick = async () => { await zber.vypni(); oknoZberu(); ukazZber(); }; $("dz-zavri").onclick = () => $("d-zber").close();
 zber.spusti(() => bezi, ukazZber);
+// kto ešte nie je prihlásený, uvidí prihlásenie ako prvé; bez internetu by sa kód nedal overiť
+if (navigator.onLine !== false && (!zber.zapnute() || zber.nastavenie().neplati)) prihlasenie();
 
 // ---------- štart ----------
 const stare = JSON.parse(localStorage.getItem(PRIEBEH) ?? "null"); await uvod();

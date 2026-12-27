@@ -54,6 +54,7 @@ export async function posli() {
       if (!nast || prekaza()) return; const q = await fronta.nacitaj(k); if (!q) continue; const o = await volaj(nast, { priecinok: q.priecinok, subor: q.subor, data: await naText(q.data) });
       if (o.ok) { chyba = ""; await fronta.zmaz(k); naZmenu(); continue; }
       if (o.chyba === "tvar" || o.chyba === "velke") { console.warn("Drive odmietol", q.subor, o.chyba); await fronta.zmaz(k); continue; }
+      if (o.chyba === "kluc") { nast.neplati = true; localStorage.setItem(KDE, JSON.stringify(nast)); }
       chyba = o.chyba === "kluc" ? "Kód už neplatí. Vypýtaj si nový." : o.chyba === "limit" ? "Na dnes je odoslaných priveľa skladieb, zvyšok odíde zajtra." : "Drive je nedostupný, skúsim to neskôr."; return;
     } } while (znova);
   } catch (x) { console.warn(x); chyba = "Odosielanie sa prerušilo, skúsim to neskôr."; } finally { posiela = false; naZmenu(); }
