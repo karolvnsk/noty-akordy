@@ -1,4 +1,5 @@
 // Obrazovka NOTY: čítanie, zobrazenie, transpozícia, opravy, PDF a MusicXML.
+import { nazovZalmu, znackyPodNoty, zlozZalm } from "./zalm.js"; import { ozdobSvg, stranyZalmu } from "./zalm-kresli.js";
 import { precitaj, precitajRukou } from "./citacka.js";
 import { doXml, menoNoty, podozrive, posunKvint, posunNotu, presunNotu, presunText, spojSustavy, takty, trvanie, zToniny } from "./partitura.js";
 import { okrajPre, rozmer, zlozPdf } from "./pdf.js";
@@ -9,17 +10,17 @@ const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg"
 // ---------- kreslenie ----------
 let kreslic = null, cislo = 0; const cakaju = new Map();
 export function ukonciKreslenie() { kreslic?.terminate(); kreslic = null; for (const z of cakaju.values()) z.zle(new Error("zrušené")); cakaju.clear(); }
-function nakresli(xml, sirka, mierka) {
+function nakresli(xml, sirka, mierka, jeden = false, natiahni = false) {
   if (!kreslic) { kreslic = new Worker(new URL("./kresli.worker.js", import.meta.url), { type: "module" }); const spadlo = (e) => { e.preventDefault?.(); for (const z of cakaju.values()) z.zle(new Error("Kreslenie nôt sa nepodarilo spustiť.")); cakaju.clear(); kreslic = null; }; kreslic.onerror = spadlo;
     kreslic.onmessage = ({ data }) => { const z = cakaju.get(data.c); cakaju.delete(data.c); if (data.chyba) z?.zle(new Error(data.chyba)); else z?.ok(data.svg); }; }
-  return new Promise((ok, zle) => { cakaju.set(++cislo, { ok, zle }); kreslic.postMessage({ c: cislo, xml, sirka, mierka }); });
+  return new Promise((ok, zle) => { cakaju.set(++cislo, { ok, zle }); kreslic.postMessage({ c: cislo, xml, sirka, mierka, jeden, natiahni }); });
 }
 const vsetky = (s) => s.stlpce.flatMap((c) => c.noty ?? []);
 /** Vloží SVG a doplní čiarky pri čiernych recitačných notách |●|. */
-function vlozSvg(el, svg, s) {
+function vlozSvg(el, svg, s, tlac = false) {
   el.innerHTML = svg; if (s.bezNoziciek) for (const m of el.querySelectorAll(".mNum")) m.remove();
-  for (const n of vsetky(s)) if (n.dlzka === "x" && !n.pomlcka) { const g = el.querySelector(`#${n.id} .notehead`); if (!g) continue; const b = g.getBBox(), o = b.height * 0.12; for (const x of [b.x - o * 1.6, b.x + b.width + o * 1.6]) { const l = document.createElementNS(NS, "path"); l.setAttribute("d", `M${x} ${b.y - o}V${b.y + b.height + o}`); l.setAttribute("stroke", "currentColor"); l.setAttribute("stroke-width", o * 1.2); g.append(l); } }
-  posunVObraze(el, s);
+  for (const n of vsetky(s)) if ((n.dlzka === "x" || (s.zalm && n.dlzka === "0")) && !n.pomlcka) { const g = el.querySelector(`#${n.id} .notehead`); if (!g) continue; const b = g.getBBox(), o = b.height * 0.12; for (const x of n.dlzka === "0" ? [b.x - o * 1.4, b.x - o * 4, b.x + b.width + o * 1.4, b.x + b.width + o * 4] : [b.x - o * 1.6, b.x + b.width + o * 1.6]) { const l = document.createElementNS(NS, "path"); l.setAttribute("d", `M${x} ${b.y - o}V${b.y + b.height + o}`); l.setAttribute("stroke", "currentColor"); l.setAttribute("stroke-width", o * 1.2); g.append(l); } }
+  posunVObraze(el, s); if (s.zalm) ozdobSvg(el, s, !tlac);
 }
 
 /** Noty, ktoré používateľ posunul doľava alebo doprava (dx v šírkach hlavičky) alebo zarovnal pod seba (pod). Čas noty sa nemení. */
@@ -44,6 +45,19 @@ async function otocFoto(blob, uhol) {
   x.translate(c.width / 2, c.height / 2); x.rotate(-uhol * Math.PI / 180); x.drawImage(b, -b.width / 2, -b.height / 2); b.close(); const v = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85)); c.width = c.height = 0; return v;
 }
 /** strany = [Blob]. Vráti novú skladbu. */
+/** Jeden alebo viac listov so žalmom. K skladbe sa uloží aj pôvodné čítanie, aby sa dalo porovnať s opravami. */
+export async function citajZalm(strany, hlas) {
+  ukonciKreslenie(); const v = [], fotky = []; for (const [i, f] of strany.entries()) { const kde = strany.length > 1 ? `Strana ${i + 1} z ${strany.length}: ` : ""; let r; try { r = await precitaj(f, (t) => hlas(kde + t), true); } catch (x) { if (x.kod === "no-staffs") throw new Error("na fotke som nenašiel notové osnovy. Odfoť celú stranu rovno a pri dobrom svetle"); throw x; } v.push(r); fotky.push(await otocFoto(await zmensi(f), r.uhol)); }
+  const z = zlozZalm(v), s = { id: crypto.randomUUID(), druh: "zalm", nazov: nazovZalmu(z), posun: 0, nasirku: true, ...z, fotky, denik: v.flatMap((r) => r.denik), zmenene: Date.now() }; s.povodne = JSON.stringify(z); return s;
+}
+/** Strana žalmu podľa vzoru, spravidla jedna A4. */
+export async function zalmPdf(s) {
+  znackyPodNoty(s); const box = Object.assign(document.createElement("div"), { className: "meranie" }), d = posunKvint(s.sekcie[0]?.tonina ?? 0, s.posun), nazov = s.nazov.trim() || "Žalm"; document.body.append(box);
+  const kresliNoty = async (q, w, mierka) => { let m = mierka, svg; box.style.width = w + "px"; for (let i = 0; i < 9; i++, m *= 0.92) { vlozSvg(box, await nakresli(doXml([q], { posun: s.posun, d }), w, m, false, true), q, true); svg = box.querySelector("svg"); if (svg.querySelectorAll("g.system").length <= 1) break; }
+    svg.style.color = "#000"; svg.style.width = w + "px"; svg.style.height = "auto"; const O = svg.getBoundingClientRect(); let a = 1e9, z = 0; for (const e of svg.querySelectorAll("g.system, g.system path, g.system use, g.system text")) { const b = e.getBoundingClientRect(); if (b.height) { a = Math.min(a, b.top - O.top); z = Math.max(z, b.bottom - O.top); } } a = Math.max(0, a - 3); z = Math.min(O.height, z + 5); const vb = svg.querySelector("svg.definition-scale") ? null : svg.viewBox.baseVal; void vb;
+    svg.setAttribute("width", w); svg.setAttribute("height", O.height); const u = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" })), im = new Image(); try { await new Promise((ok, zle) => { im.onload = ok; im.onerror = () => zle(new Error("noty sa nedajú vložiť do PDF")); im.src = u; }); const c = document.createElement("canvas"); c.width = w; c.height = Math.ceil(z - a); c.getContext("2d").drawImage(im, 0, -a, w, O.height); return { img: c, w, h: c.height }; } finally { URL.revokeObjectURL(u); } };
+  try { const st = await stranyZalmu(s, rozmer(s.nasirku), kresliNoty), obrazky = []; for (const p of st) { obrazky.push(await new Promise((ok) => p.toBlob(ok, "image/jpeg", 0.92))); p.width = p.height = 0; } return { blob: await zlozPdf(nazov, obrazky, s.nasirku), stran: obrazky.length, nahlad: obrazky[0] }; } finally { box.remove(); }
+}
 export async function citajNoty(strany, hlas, rukou = false) {
   ukonciKreslenie(); const sekcie = [], fotky = [], slohy = []; let denik = [];
   for (const [i, f] of strany.entries()) {
@@ -57,7 +71,8 @@ export async function citajNoty(strany, hlas, rukou = false) {
 // ---------- zobrazenie ----------
 let skl = null, zmena = () => {}, vybrana = null, historia = [], kolo = 0, pozri = () => {};
 const posunD = () => posunKvint(skl.sekcie[0]?.tonina ?? 0, skl.posun), sekciaNoty = (id) => skl.sekcie.findIndex((s) => vsetky(s).some((n) => n.id === id));
-export function ukazNoty(s, naZmenu, naHlasku) { skl = s; zmena = naZmenu; pozri = naHlasku; vybrana = null; historia = []; $("n-uprava").hidden = true; $("n-slohy").value = s.slohy ?? ""; vyskaSloh(); return vykresli(); }
+export const prekresliNoty = () => skl && vykresli();
+export function ukazNoty(s, naZmenu, naHlasku) { skl = s; if (s.druh === "zalm") znackyPodNoty(s); zmena = naZmenu; pozri = naHlasku; vybrana = null; historia = []; $("n-uprava").hidden = true; $("n-slohy").value = s.slohy ?? ""; vyskaSloh(); return vykresli(); }
 function vyskaSloh() { const e = $("n-slohy"); e.style.height = "auto"; e.style.height = Math.max(60, e.scrollHeight + 4) + "px"; }
 $("n-slohy").oninput = () => { if (!skl) return; skl.slohy = $("n-slohy").value; vyskaSloh(); zmena(); };
 export function zatvorNoty() { skl = null; vybrana = null; $("n-uprava").hidden = true; $("n-noty").replaceChildren(); ukonciKreslenie(); }

@@ -10,6 +10,7 @@
 <main id="o-uvod">
   <label class="velke"><input type="file" id="f-akordy" accept="image/*,.pdf,application/pdf" multiple><span><b>AKORDY</b><small>Odfotiť, vybrať fotky alebo PDF</small></span></label>
   <label class="velke druhe"><input type="file" id="f-noty" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY</b><small>Odfotiť, vybrať fotky alebo PDF</small></span></label>
+  <label class="velke stvrte"><input type="file" id="f-zalmy" accept="image/*,.pdf,application/pdf" multiple><span><b>ŽALMY</b><small>Refrén, nápev a verše so značkami</small></span></label>
   <label class="velke tretie"><input type="file" id="f-rukou" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY PÍSANÉ RUKOU</b><small>Ceruzkou alebo perom, bez textu piesne</small></span></label>
   <h2>Uložené skladby</h2><ul id="zoznam"></ul><p id="prazdne">Zatiaľ tu nič nie je. Prečítaná skladba sa uloží sama.</p>
   <div class="dvojica"><button id="zaloha" class="vedl">Zálohovať</button><label class="tl vedl"><input type="file" id="f-obnova" accept=".json,application/json"><span>Obnoviť zálohu</span></label></div>
@@ -48,10 +49,18 @@
       <span class="skupina"><button id="n-nizsie" aria-label="O poltón nižšie">−</button><output id="n-posun">0</output><button id="n-vyssie" aria-label="O poltón vyššie">+</button></span>
       <button id="n-skryfotku" class="vedl">Skryť fotku</button><button id="n-pdf">PDF</button><button id="n-xml" class="vedl">MusicXML</button>
     </div>
+    <details id="z-hlava" hidden><summary>Nadpis a údaje</summary><div id="z-polia"></div></details>
     <p><small id="n-rada"></small></p><div id="n-noty"></div>
     <label id="n-slohyL"><span>Ďalšie slohy, každá na nový riadok</span><textarea id="n-slohy" rows="2" spellcheck="false"></textarea></label>
+    <div id="z-verse" hidden><h2>Verše</h2><p><small id="z-rada"></small></p><div id="z-zoznam"></div><button id="z-pridaj" class="vedl">+ Pridať verš</button></div>
     <div id="n-zber-box" class="box zber" hidden><button id="n-zber-ok">Hotovo, skontrolované</button><small id="n-zber-stav" role="status"></small></div>
     <button id="n-zmazat" class="zmazat">Zmazať skladbu</button>
+  </div>
+  <div id="z-uprava" class="panel-dole" role="group" aria-label="Oprava verša" hidden>
+    <div class="u-hlava"><span id="z-meno" role="status"></span><button id="z-spat" class="vedl">Vrátiť</button><button id="z-hotovo">Hotovo</button></div>
+    <div id="z-znacky"></div><div><button id="z-ok">Je to správne</button><button id="z-zmazznak" class="zmazat">Zmazať tento znak</button></div>
+    <div id="z-vloz"><span>Vložiť za slovo:</span><button class="vedl" data-z="____">Linka</button><button class="vedl" data-z="*">*</button><button class="vedl" data-z="+">+</button><button class="vedl" data-z="|">|</button></div>
+    <label><span>Text verša</span><textarea id="z-text" rows="3" spellcheck="false"></textarea></label><div><button id="z-zmazvers" class="zmazat">Zmazať verš</button></div>
   </div>
   <div id="n-uprava" role="group" aria-label="Oprava noty" hidden>
     <div class="u-hlava"><span id="u-meno" role="status"></span><button id="u-spat" class="vedl">Vrátiť</button><button id="u-hotovo">Hotovo</button></div>

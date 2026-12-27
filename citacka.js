@@ -25,17 +25,17 @@ export async function precitajRukou(obrazok, hlas = () => {}) {
 }
 
 /** Prečíta obrázok (Blob) a vráti { sekcie, slohy, uhol, denik }. */
-export async function precitaj(obrazok, hlas = () => {}) {
+export async function precitaj(obrazok, hlas = () => {}, zalm = false) {
   const denik = [], t0 = performance.now(), rob = (rola, vstup) => krok(rola, vstup, hlas, denik);
   try {
-    const { riadky, pasy, uhol } = await rob("vyrezy", { obrazok }); if (!riadky.length) throw Object.assign(new Error("Na strane som nenašiel notové osnovy."), { kod: "no-staffs", rola: "vyrezy" });
+    const { riadky, pasy, uhol, kusy, bok } = await rob("vyrezy", { obrazok, zalm }); if (!riadky.length) throw Object.assign(new Error("Na strane som nenašiel notové osnovy."), { kod: "no-staffs", rola: "vyrezy" });
     const K = riadky[0].kopie.length; // každý riadok sa číta viackrát, o rozdieloch rozhodne väčšina
     const kontexty = await rob("encoder", { platna: riadky.flatMap((r) => r.kopie.map((data) => ({ kind: "gray", width: r.v.obraz.w, height: r.v.obraz.h, data }))) }); for (const r of riadky) delete r.kopie;
-    const vsetky = await rob("decoder", { kontexty }), symboly = riadky.map((_, i) => vsetky.slice(i * K, i * K + K)), tt = performance.now(); let texty = [], slohy = [];
-    try { const r = await precitajText(pasy, hlas); texty = pasy.map(({ sustava, os, kde, medzi }, i) => ({ sustava, os, kde, medzi, riadky: r[i] })); slohy = zoradSlohy(texty.filter((t) => t.kde === "slohy").flatMap((t) => t.medzi ? t.riadky.filter((q) => /^\d{1,2}\. .{12}/.test(q)) : t.riadky)); texty = texty.filter((t) => t.kde !== "slohy"); } catch (e) { console.warn(e); denik.push({ rola: "text", chyba: String(e?.message ?? e) }); } // bez textu sú noty stále použiteľné
+    const vsetky = await rob("decoder", { kontexty }), symboly = riadky.map((_, i) => vsetky.slice(i * K, i * K + K)), tt = performance.now(); let texty = [], slohy = [], ozdoba = null;
+    try { if (zalm) { ozdoba = await (await import("./citaj-zalm.js")).precitajTextZalmu(pasy, kusy, hlas); texty = ozdoba.texty; } else { const r = await precitajText(pasy, hlas); texty = pasy.map(({ sustava, os, kde, medzi }, i) => ({ sustava, os, kde, medzi, riadky: r[i] })); slohy = zoradSlohy(texty.filter((t) => t.kde === "slohy").flatMap((t) => t.medzi ? t.riadky.filter((q) => /^\d{1,2}\. .{12}/.test(q)) : t.riadky)); texty = texty.filter((t) => t.kde !== "slohy"); } } catch (e) { console.warn(e); denik.push({ rola: "text", chyba: String(e?.message ?? e) }); } // bez textu sú noty stále použiteľné
     denik.push({ rola: "text", sekund: +((performance.now() - tt) / 1000).toFixed(1) });
-    const sekcie = await rob("spoj", { riadky, symboly, texty });
+    const sekcie = await rob("spoj", { riadky, symboly, texty, zalm });
     denik.push({ rola: "spolu", sekund: +((performance.now() - t0) / 1000).toFixed(1) });
-    return { sekcie, slohy, uhol, denik };
+    return { sekcie, slohy, uhol, denik, ...(zalm && { ozdoba, bok }) };
   } catch (e) { throw Object.assign(e, { denik }); }
 }
