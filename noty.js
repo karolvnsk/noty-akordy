@@ -50,6 +50,12 @@ export async function citajZalm(strany, hlas) {
   ukonciKreslenie(); const v = [], fotky = []; for (const [i, f] of strany.entries()) { const kde = strany.length > 1 ? `Strana ${i + 1} z ${strany.length}: ` : ""; let r; try { r = await precitaj(f, (t) => hlas(kde + t), true); } catch (x) { if (x.kod === "no-staffs") throw new Error("na fotke som nenašiel notové osnovy. Odfoť celú stranu rovno a pri dobrom svetle"); throw x; } v.push(r); fotky.push(await otocFoto(await zmensi(f), r.uhol)); }
   const z = zlozZalm(v), s = { id: crypto.randomUUID(), druh: "zalm", nazov: nazovZalmu(z), posun: 0, nasirku: true, ...z, fotky, denik: v.flatMap((r) => r.denik), zmenene: Date.now() }; s.povodne = JSON.stringify(z); return s;
 }
+/** Noty žalmu len na pozeranie (spevník): nedajú sa ťuknutím zmeniť. plati() = ešte je táto kresba potrebná. */
+export async function ukazNotyZalmu(box, s, plati) {
+  znackyPodNoty(s); const d = posunKvint(s.sekcie[0]?.tonina ?? 0, s.posun), sirka = Math.max(300, box.clientWidth), kusy = [];
+  for (const q of s.sekcie) { if (!q.stlpce.some((c) => c.noty)) continue; const svg = await nakresli(doXml([q], { posun: s.posun, d, lam: true }), sirka, 42); if (!plati()) return; kusy.push([q, svg]); }
+  const el = kusy.map(() => Object.assign(document.createElement("div"), { className: "osnova" })); box.replaceChildren(...el); kusy.forEach(([q, svg], i) => { vlozSvg(el[i], svg, q); for (const m of el[i].querySelectorAll(".mNum")) m.remove(); });
+}
 /** Strana žalmu podľa vzoru, spravidla jedna A4. */
 export async function zalmPdf(s) {
   znackyPodNoty(s); const box = Object.assign(document.createElement("div"), { className: "meranie" }), d = posunKvint(s.sekcie[0]?.tonina ?? 0, s.posun), nazov = s.nazov.trim() || "Žalm"; document.body.append(box);

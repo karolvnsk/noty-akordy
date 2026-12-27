@@ -6,7 +6,9 @@ import { PRAH, najblizsi, nauc, skupiny } from "./ruka.js";
 import { slova } from "./rozlozenie.js";
 import { vytvorPdf } from "./pdf.js";
 import * as sklad from "./sklad.js";
-import { citajNoty, citajZalm, musicXml, notyPdf, prekresliNoty, ukazNoty, zalmPdf, zatvorNoty } from "./noty.js";
+import { citajNoty, citajZalm, musicXml, notyPdf, prekresliNoty, ukazNoty, ukazNotyZalmu, zalmPdf, zatvorNoty } from "./noty.js";
+import * as spevnik from "./spevnik.js";
+import { versSvg } from "./zalm-kresli.js";
 import { ukazZalm, zatvorZalm } from "./zalm-obrazovka.js";
 import * as zber from "./zber.js";
 import { jePdf, otvorPdf, stranaNaObrazok, textStrany } from "./vstup-pdf.js";
@@ -16,7 +18,7 @@ let skladba = null, bezi = false, adresy = [];
 
 // ---------- obrazovky ----------
 function obrazovka(meno, titul) {
-  for (const o of ["uvod", "strany", "citanie", "pismo", "skladba", "noty"]) $("o-" + o).hidden = o !== meno;
+  for (const o of ["uvod", "strany", "citanie", "pismo", "skladba", "noty", "spevnik", "zalm"]) $("o-" + o).hidden = o !== meno;
   $("spat").hidden = meno === "uvod" || meno === "citanie"; $("titul").textContent = titul; document.body.classList.toggle("siroke", meno === "skladba" || meno === "noty"); if (meno !== "noty") { zatvorNoty(); zatvorZalm(); } scrollTo(0, 0);
 }
 function hlas(t, zle = false) { $("hlasenie").hidden = !t; $("hlasenie").textContent = t; $("hlasenie").classList.toggle("zle", zle); }
@@ -27,7 +29,7 @@ async function uvod() {
   $("prazdne").hidden = s.length > 0; $("zaloha").disabled = !s.length; sklad.pismo().then((v) => { $("zabudni").hidden = !v.length; }).catch(() => {});
   $("zoznam").replaceChildren(...s.map((x) => { const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"); b.textContent = x.nazov || "Bez názvu"; m.textContent = (x.druh === "noty" ? "Noty · " : x.druh === "zalm" ? "Žalm · " : "Akordy · ") + new Date(x.zmenene).toLocaleString("sk-SK", { dateStyle: "medium", timeStyle: "short" }); b.append(m); b.onclick = () => otvor(x.id); li.append(b); return li; }));
 }
-$("spat").onclick = () => { hlas(""); zrusVyber?.(); zrusPismo?.(); uvod(); };
+$("spat").onclick = () => { hlas(""); if (!$("o-zalm").hidden) return ukazSpevnik(); zrusVyber?.(); zrusPismo?.(); uvod(); };
 
 // ---------- čítanie ----------
 async function sleduj(druh, praca) {
@@ -254,6 +256,33 @@ $("pdf").onclick = () => ponukniPdf($("pdf")); $("n-pdf").onclick = () => ponukn
 $("n-xml").onclick = () => ponukniSubor(musicXml(skladba), suborove() + ".musicxml", "Súbor MusicXML je pripravený");
 $("zaloha").onclick = async () => ponukniSubor(await sklad.zaloha(), `noty-akordy-zaloha-${new Date().toISOString().slice(0, 10)}.json`, "Záloha je pripravená");
 $("f-obnova").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { const n = await sklad.obnov(f); await uvod(); hlas(`Obnovené skladby: ${n}`); } catch { hlas("Tento súbor nie je záloha z tejto aplikácie.", true); } };
+
+// ---------- spevník ----------
+let zalm = null, kresba = 0;
+async function ukazSpevnik() {
+  zalm = null; skladba = null; obrazovka("spevnik", "Spevník"); let z = []; try { z = await spevnik.zalmy(); } catch { hlas("Úložisko telefónu nie je dostupné, spevník sa nedá otvoriť.", true); }
+  $("sp-prazdne").hidden = z.length > 0; $("sp-vymaz").hidden = $("sp-hladaj").hidden = !z.length; const vsetky = z; z = spevnik.najdi(z, $("sp-hladaj").value); $("sp-nic").hidden = !vsetky.length || z.length > 0;
+  $("sp-zoznam").replaceChildren(...await Promise.all(z.map(async (x) => { const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"); b.textContent = x.nazov; m.textContent = [spevnik.kdeJe(x), spevnik.nazovToniny(x.original, 0), await spevnik.jeOvereny(x) ? "overený" : "na kontrolu"].filter(Boolean).join(" · "); b.append(m); b.onclick = () => otvorZalm(x); li.append(b); return li; })));
+}
+async function otvorZalm(z) {
+  const t = await spevnik.uprava(z.id), ov = await spevnik.jeOvereny(z); zalm = { z, t }; obrazovka("zalm", z.original.cislo || z.nazov); hlas("");
+  $("sp-stav").textContent = `${z.zdroj?.strana ? `${z.zdroj.kniha ?? "Spevník"}, strana ${z.zdroj.strana}. ` : ""}${ov ? "Overený prepis." : "Na kontrolu: tento prepis ešte nie je schválený."}`; $("sp-stav").classList.toggle("zle", !ov);
+  $("sp-tonina").replaceChildren(...spevnik.toniny(z.original).map(({ posun, nazov }) => new Option(`${nazov}${posun ? ` (${posun > 0 ? "+" : "−"}${Math.abs(posun)})` : " (originál)"}`, posun)));
+  const o = z.original, p = (txt, trieda) => Object.assign(document.createElement("p"), { textContent: txt, className: trieda }); $("sp-hlava").replaceChildren(...[[o.hlava.nad, "nad"], [o.hlava.titul, "titul"], [o.hlava.pod, "pod"]].filter(([x]) => x).map(([x, c]) => p(x, c)));
+  $("sp-pata").replaceChildren(...[[o.aleluja, "titul"], [o.poznamka, "pod"], [o.zdroj, "pod"]].filter(([x]) => x).map(([x, c]) => p(x, c))); ukazZalmVTonine();
+}
+/** Pre PDF je „skladba“ kópia žalmu, otočenie strany sa zapíše len do úprav pre tlač. */
+async function ukazZalmVTonine() {
+  const { z, t } = zalm, k = ++kresba, plati = () => k === kresba && zalm?.z === z, s = spevnik.pohlad(z, t); Object.defineProperty(s, "nasirku", { get: () => t.nasirku, set: (v) => { t.nasirku = v; spevnik.ulozUpravu(t).catch((x) => console.warn(x)); }, enumerable: true }); skladba = s;
+  $("sp-tonina").value = t.posun; $("sp-nizsie").disabled = t.posun <= -5; $("sp-vyssie").disabled = t.posun >= 6;
+  const w = Math.max(280, $("sp-verse").clientWidth - 12); $("sp-verse").replaceChildren(...s.verse.map((v) => versSvg(v, 19, w, [], null)));
+  try { await ukazNotyZalmu($("sp-noty"), s, plati); } catch (x) { if (plati()) hlas(`Noty sa nepodarilo nakresliť: ${x.message}`, true); }
+}
+function zmenToninu(posun) { if (!zalm) return; zalm.t.posun = Math.max(-5, Math.min(6, posun)); spevnik.ulozUpravu(zalm.t).catch(() => hlas("Tóninu sa nepodarilo uložiť.", true)); ukazZalmVTonine(); }
+$("sp-otvor").onclick = () => { hlas(""); $("sp-hladaj").value = ""; ukazSpevnik(); }; $("sp-hladaj").oninput = () => ukazSpevnik(); $("sp-tonina").onchange = (e) => zmenToninu(+e.target.value); $("sp-nizsie").onclick = () => zmenToninu(zalm.t.posun - 1); $("sp-vyssie").onclick = () => zmenToninu(zalm.t.posun + 1); $("sp-pdf").onclick = () => ponukniPdf($("sp-pdf"));
+$("f-spevnik").onchange = async (e) => { const s = [...e.target.files]; e.target.value = ""; if (!s.length) return; try { let n = 0; for (const f of s) n += await spevnik.vlozSpevnik(await f.text()); $("sp-hladaj").value = ""; navigator.storage?.persist?.().catch(() => {}); await ukazSpevnik(); hlas(`Vložené žalmy: ${n}`); } catch (x) { hlas(`Súbor sa nedá vložiť: ${x?.message ?? x}.`, true); } };
+$("sp-vymaz").onclick = async () => { if (!confirm("Vymazať spevník z tohto zariadenia? Znova ho vložíš zo súboru.")) return; await spevnik.vymazSpevnik(); ukazSpevnik(); };
+let sirkaOkna = innerWidth; addEventListener("resize", () => { if (zalm && Math.abs(innerWidth - sirkaOkna) > 4) { sirkaOkna = innerWidth; ukazZalmVTonine(); } });
 
 // ---------- posielanie na Drive ----------
 /** Fotky na odoslanie: takmer plná veľkosť, bez údajov o mieste a čase, ktoré sú v pôvodnom súbore. */

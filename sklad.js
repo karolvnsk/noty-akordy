@@ -21,6 +21,8 @@ export async function zaloha() {
 }
 const cele = Number.isInteger, veta = (t) => typeof t === "string", dobryZalm = (x) => x.hlava && ["nad", "titul", "pod"].every((k) => veta(x.hlava[k])) && ["cislo", "aleluja", "zdroj", "poznamka"].every((k) => veta(x[k])) && Array.isArray(x.verse) && x.verse.every((v) => veta(v.text) && Array.isArray(v.neiste) && Array.isArray(v.zn) && v.zn.every((z) => cele(z.od) && cele(z.po) && /^[a-zA-Z]{4,8}$/.test(z.d))), dobreNoty = (x) => cele(x.posun) && (x.slohy === undefined || typeof x.slohy === "string") && Array.isArray(x.sekcie) && x.sekcie.every((s) => cele(s.tonina) && Array.isArray(s.casti) && s.casti.every((c) => Array.isArray(c) && c.every(cele)) && Array.isArray(s.kluc) && s.kluc.every((k) => /^[A-G][1-5]$/.test(k)) && Array.isArray(s.stlpce)
   && s.stlpce.every((c) => (!c.text || (cele(c.text.os) && Array.isArray(c.text.r) && c.text.r.every((t) => typeof t === "string"))) && c.noty ? Array.isArray(c.noty) && c.noty.every((n) => /^n\d+$/.test(n.id) && cele(n.os) && cele(n.vyska) && cele(n.alter) && /^(x|\d+G?\.*)$/.test(n.dlzka)) : true));
+/** Je záznam celý žalm so správnymi údajmi? */
+export const platnyZalm = (x) => dobreNoty(x) && dobryZalm(x);
 export async function obnov(subor) {
   const d = JSON.parse(await subor.text()); if (d.druh !== "noty-akordy" || !Array.isArray(d.skladby)) throw new Error("iný súbor");
   const nove = []; for (const x of d.skladby) {
