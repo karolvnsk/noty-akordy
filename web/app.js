@@ -118,11 +118,11 @@ $("f-akordy").onchange = async (e) => {
     if (!nova.riadky.some((r) => r.akordy.length)) hlas("Prečítal som text, ale nenašiel som akordy. Pridaj ich ťuknutím na slabiku.", true);
   } catch (x) { console.warn(x); skladba = null; await uvod(); hlas(`Čítanie sa nepodarilo: ${x?.message ?? x}`, true); } finally { zavriPdf(strany ?? []); }
 };
-$("f-noty").onchange = async (e) => {
+for (const rukou of [false, true]) $(rukou ? "f-rukou" : "f-noty").onchange = async (e) => {
   const subory = [...e.target.files]; e.target.value = ""; if (!subory.length || bezi) return; let s = [];
   try {
     s = await naStrany(subory, false); if (!s?.length) return uvod(); if (s[0].foto) nahlad(s[0].foto); else $("nahlad").hidden = true;
-    const nova = await sleduj("noty", async (h) => { const f = []; for (const x of s) f.push(x.foto ?? await stranaNaObrazok(x.pdf, x.cislo, 2400)); zavriPdf(s); return citajNoty(f, h); });
+    const nova = await sleduj("noty", async (h) => { const f = []; for (const x of s) f.push(x.foto ?? await stranaNaObrazok(x.pdf, x.cislo, 2400)); zavriPdf(s); return citajNoty(f, h, rukou); });
     if (!nova.sekcie.some((q) => q.stlpce.some((c) => c.noty))) { await uvod(); return hlas("Na strane som našiel osnovy, ale žiadne noty.", true); }
     skladba = nova; ukazPartituru(); zmena(); navigator.storage?.persist?.().catch(() => {});
   } catch (x) { console.warn(x); zavriPdf(s ?? []); skladba = null; await uvod(); hlas(`Čítanie sa nepodarilo: ${x?.message ?? x}`, true); }

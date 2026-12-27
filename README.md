@@ -38,6 +38,12 @@ Na hosting patrí priečinok `web`.
 | Verovio | LGPL-3.0 (zdrojový kód: https://github.com/rism-digital/verovio) |
 | delaunator | ISC |
 | robust-predicates | Unlicense |
+## Noty písané rukou
+
+Číta ich `web/rukopis.js` s malými sieťami v `web/rukopis.bin` (hlavičky, zástavky, bodky, posuvky). Text piesne pri nich nečíta.
+
+Skúška celej aplikácie: `node nastroje/skuska-aplikacie.mjs <výstupy> <obrázok> f-rukou`
+
 ## Akordy písané rukou
 Tlačený text a akordy dopísané farebným perom (modrým, červeným) sa oddelia podľa farby (`web/obraz.js`). Rovnaké tvary sa zoskupia a používateľ raz napíše, čo znamenajú (`web/ruka.js`). Ukážky písma ostávajú v telefóne a v zálohe. Ceruzka sa oddelí podľa toho, že je bledšia než tlač. Sýte čierne pero na čiernej tlači sa takto oddeliť nedá. Farebné tlačené akordy vyvýšené priamo v riadku sa priradia k slovu, ktoré za nimi nasleduje.
 

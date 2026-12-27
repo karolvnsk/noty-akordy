@@ -42,7 +42,17 @@ export const najblizsi = (t, vzory) => { let naj = null; for (const v of vzory) 
 /** Neznáme znaky rozdelí do skupín rovnakých tvarov, najväčšia skupina je prvá. */
 export function skupiny(znaky) {
   const s = []; for (const k of znaky) { const k1 = s.filter((q) => q.some((e) => rozdiel(e.tvar, k.tvar) < 0.11)); const nova = [k, ...k1.flat()]; for (const q of k1) s.splice(s.indexOf(q), 1); s.push(nova); }
-  return s.sort((a, b) => b.length - a.length);
+  return s.flatMap(rozdel).sort((a, b) => b.length - a.length);
+}
+
+// Podobné písmená (C a G) môže do jednej skupiny spojiť jediný nevydarený tvar. Ak sú v nej dve veľké, od seba vzdialené časti, rozdelí sa.
+function rozdel(sk) {
+  if (sk.length < 10) return [sk]; const r = sk.map((a) => sk.map((b) => rozdiel(a.tvar, b.tvar))), pr = (a, b) => { let n = 0, c = 0; for (const i of a) for (const j of b) if (i !== j) { n += (r[i][j] + r[j][i]) / 2; c++; } return c ? n / c : 0; };
+  let v = sk.map((_, i) => [i]), vysl = null; // platí posledné vyhovujúce rozdelenie, vtedy sú časti úplné
+  while (v.length > 1) { let naj = null; for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) { const e = pr(v[i], v[j]); if (!naj || e < naj.e) naj = { i, j, e }; }
+    if (v.length <= 5) { const [a, b] = [...v].sort((x, y) => y.length - x.length), m = pr(a, b); if (b.length >= 5 && m > 0.17 && m > (pr(a, a) + pr(b, b)) / 2 * 1.6) { const A = new Set(a), von = [[], []]; sk.forEach((k, i) => von[A.has(i) || !b.includes(i) && pr([i], a) < pr([i], b) ? 0 : 1].push(k)); vysl = von; } }
+    v[naj.i] = [...v[naj.i], ...v[naj.j]]; v.splice(naj.j, 1); }
+  return vysl ?? [sk];
 }
 
 /** Pridá do pamäte nové ukážky akordu, ale len také, ktoré sa od známych líšia. */

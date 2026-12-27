@@ -41,13 +41,13 @@ export function maleNoty(v, odX, doX, pod = []) { // nad plnou notou druhého hl
 }
 
 /** Krížik, odrážka alebo béčko tesne vľavo od hlavičky. Vráti "#", "N", "b", null, alebo "?" ak tam niečo je, ale nedá sa určiť. */
-export function posuvka(v, hl) {
+export function posuvka(v, hl, vyska = 1.9) {
   const { w, h, d } = v.obraz, s = v.s, tma = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[y * w + x] < PRAH;
   const x0 = Math.round(hl.x - s * 2.9), x1 = Math.round(hl.x - s * 0.95), behy = [];
   for (let x = x0; x <= x1; x++) for (let y = Math.round(hl.y - s * 2.6); y <= hl.y + s * 1.9; y++) if (tma(x, y)) { let k = y, z = 0; while (tma(x, k) || (z++ < 1 && tma(x, k + 1))) k++; const dl = k - y; if (dl >= s * 1.35) { const p = behy.find((b) => x - b.x1 <= 1 && Math.abs(b.y0 - y) < s * 0.5 && Math.abs(b.y1 - k) < s * 0.5); if (p) { p.x1 = x; if (k - y > p.y1 - p.y0) { p.y0 = y; p.y1 = k; } } else behy.push({ x0: x, x1: x, y0: y, y1: k }); } y = k; }
-  const c = behy.filter((b) => b.x1 - b.x0 < s * 0.45 && b.y1 - b.y0 < s * 3.25).map((b) => ({ ...b, x: (b.x0 + b.x1) / 2, dl: b.y1 - b.y0 })); const blizko = (y) => Math.abs(y - hl.y) < s * 0.42;
+  const c = behy.filter((b) => b.x1 - b.x0 < s * 0.45 && b.y1 - b.y0 < s * 3.25).map((b) => ({ ...b, x: (b.x0 + b.x1) / 2, dl: b.y1 - b.y0 })); const blizko = (y) => Math.abs(y - hl.y) < s * (vyska > 1.9 ? 0.7 : 0.42);
   for (const a of c) for (const b of c) { const r = b.x - a.x; if (r < s * 0.3 || r > s * 0.85) continue; const y = (Math.min(a.y0, b.y0) + Math.max(a.y1, b.y1)) / 2; if (!blizko(y)) continue;
-    if (a.y0 < b.y0 - s * 0.35 && a.y1 < b.y1 - s * 0.35) return "N"; if (b.y0 <= a.y0 + s * 0.2 && a.dl > s * 1.9 && b.dl > s * 1.9) return "#"; }
+    if (a.y0 < b.y0 - s * 0.35 && a.y1 < b.y1 - s * 0.35) return "N"; if (b.y0 <= a.y0 + s * 0.2 && a.dl > s * vyska && b.dl > s * vyska) return "#"; }
   for (const a of c) { if (a.dl < s * 1.8 || a.dl > s * 3) continue; if (Math.abs(a.y1 - (hl.y + s * 0.5)) > s * 0.45) continue; // bruško béčka je vpravo dole
     let n = 0, m = 0; for (let y = Math.round(a.y1 - s * 0.95); y < a.y1; y++) for (let x = a.x1 + 1; x <= a.x1 + s * 0.75; x++) { m++; n += tma(x, y); } if (n / m > 0.3 && a.x < hl.x - s * 1.1) return "b"; }
   return c.some((a) => blizko((a.y0 + a.y1) / 2)) ? "?" : null;

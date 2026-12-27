@@ -32,7 +32,16 @@ const PRAH = 150; // tmavšie než toto je tlač (po vyrovnaní)
 /** Osnovy: [{ x0, x1, s, y(x) -> [5 čiar] }] zhora nadol. */
 export function najdiOsnovy(o) {
   const a = hladaj(o, PRAH), b = hladaj(o, 205); // bledé tenké čiary v malých skenoch chcú miernejší prah
-  return dlzka(b) > dlzka(a) * 1.12 ? b : a;
+  const tesne = (v) => v.some((q, i) => i && Math.min(q.x1, v[i - 1].x1) > Math.max(q.x0, v[i - 1].x0) && q.y((q.x0 + q.x1) / 2)[0] - v[i - 1].y((q.x0 + q.x1) / 2)[4] < q.s * 2.5); // na štvorčekovom papieri tvoria falošné osnovy aj linajky
+  const v = dlzka(b) > dlzka(a) * 1.12 && !(a.length && tesne(b) && !tesne(a)) ? b : a;
+  // kópia s prerušovanými čiarami: skúsi sa ešte raz na obraze, kde sú vodorovné ťahy zliate
+  if (!v.length || v.reduce((n, q) => n + q.kr, 0) / v.length >= 0.8) return v;
+  const c = hladaj(rozmaz(o, 12, 2.2), PRAH); return dlzka(c) > dlzka(v) * 1.1 && !(tesne(c) && !tesne(v)) ? c : v;
+}
+function rozmaz(o, R, z) {
+  const { w, h, d } = o, e = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) { let s = 0; for (let x = -R; x < w; x++) { if (x + R < w) s += 255 - d[y * w + x + R]; if (x - R - 1 >= 0) s -= 255 - d[y * w + x - R - 1]; if (x >= 0) e[y * w + x] = Math.max(0, 255 - z * s / (2 * R + 1)); } }
+  return { w, h, d: e };
 }
 function hladaj(o, PRAH) {
   const { w, h, d } = o, L = Math.max(14, Math.round(w / 90)), pas = Math.max(12, Math.round(w / 110)), n = Math.floor(w / pas);
@@ -57,7 +66,7 @@ function hladaj(o, PRAH) {
       // tesne nad a pod osnovou ďalšia čiara s rovnakým rozostupom nesmie byť
       if (v.some((z) => Math.abs(z.y - (y[0] - r)) < r * 0.15) && chyb) continue;
       von.push({ y, s: r, chyb }); }
-    von.sort((p, q) => p.chyb - q.chyb); const cis = []; for (const p of von) if (!cis.some((q) => p.y[0] < q.y[4] + q.s * 0.5 && p.y[4] > q.y[0] - q.s * 0.5)) cis.push(p); return cis; });
+    von.sort((p, q) => p.chyb - q.chyb || p.s - q.s); for (const p of von) if (p.chyb === 0) for (const q of von) if (q.s > p.s * 2.5) q.zle = true; const cis = []; for (const p of von) if (!p.zle && !cis.some((q) => p.y[0] < q.y[4] + q.s * 0.5 && p.y[4] > q.y[0] - q.s * 0.5)) cis.push(p); return cis; });
   // spojenie susedných pásov
   const retaze = [];
   hrebene.forEach((v, i) => { for (const p of v) {
@@ -80,28 +89,42 @@ function hladaj(o, PRAH) {
     const je = (x) => { const v = y(x); let q = 0; for (const t of v) { let j = false; for (let e = -2; e <= 2; e++) { const yy = Math.round(t) + e; if (yy >= 0 && yy < h && d[yy * w + x] < PRAH + 30) j = true; } q += j; } return q >= 4; };
     const kon = (x, k) => { let posl = x, z = 0; for (let q = x; q >= 0 && q < w; q += k) { if (je(q)) { posl = q; z = 0; } else if (++z > s * 0.6) break; } return posl; };
     const x0 = kon(Math.round((r[0].i + 1) * pas), -1), x1 = kon(Math.min(w - 1, Math.round((r.at(-1).i) * pas)), 1);
-    if (x1 - x0 < s * 14) continue; von.push({ x0, x1, s, y });
+    if (x1 - x0 < s * 14) continue;
+    // dve osnovy vedľa seba (dva refrény): medzi nimi je úsek úplne bez čiar
+    const prazdno = (x) => { let q = 0; for (const t of y(x)) for (let e = -2; e <= 2; e++) { const yy = Math.round(t) + e; if (yy >= 0 && yy < h && d[yy * w + x] < 215) { q++; break; } } return q <= 1; }, useky = []; let od = x0, pr = 0;
+    for (let x = x0; x <= x1; x++) { if (prazdno(x)) { pr++; continue; } if (pr > s * 4) { if (!je(x) || !je(x + Math.round(s))) continue; useky.push([od, x - pr]); od = x; } pr = 0; } useky.push([od, x1]);
+    const kryt = () => { let n = 0, c = 0; for (let X = x0; X + pas <= x1; X += pas) for (let k = 0; k < 5; k++) { let naj = 0; for (let e = -2; e <= 2; e++) { let m = 0; for (let x = X; x < X + pas; x++) { const yy = Math.round(cara(k, x)) + e; m += yy >= 0 && yy < h && d[yy * w + x] < PRAH + 30; } naj = Math.max(naj, m); } n += naj >= pas * 0.8; c++; } return c ? n / c : 0; }, kr = kryt(); // aká časť piatich čiar je naozaj vytlačená
+    if (useky.every(([a, b]) => b - a >= s * 14)) for (const [a, b] of useky) von.push({ x0: a, x1: b, s, y, kr }); else von.push({ x0, x1, s, y, kr });
   }
   von.sort((a, b) => a.y((a.x0 + a.x1) / 2)[2] - b.y((b.x0 + b.x1) / 2)[2]);
   const ms = median(von.map((q) => q.s)); for (let i = von.length - 1; i >= 0; i--) if (von.length > 2 && (von[i].s > ms * 1.7 || von[i].s < ms * 0.5)) von.splice(i, 1);
+  // vedľa seba stojace dvojice sa čítajú postupne: najprv celá ľavá sústava, potom pravá
+  const vedla = (a, b) => a && b && (a.x1 < b.x0 || b.x1 < a.x0) && Math.abs(a.y((a.x0 + a.x1) / 2)[2] - b.y((b.x0 + b.x1) / 2)[2]) < a.s * 4;
+  for (let i = 0; i + 3 < von.length; i++) if (vedla(von[i], von[i + 1]) && vedla(von[i + 2], von[i + 3])) { const L = von.slice(i, i + 4).sort((a, b) => a.x0 - b.x0), hore = (a, b) => a.y(a.x0)[0] - b.y(b.x0)[0]; von.splice(i, 4, ...L.slice(0, 2).sort(hore), ...L.slice(2).sort(hore)); i += 3; }
   // presvitajúca osnova je bledá a prekrýva sa so skutočnou: nechá sa dlhšia
-  return von.filter((a, i) => !von.some((b, j) => j !== i && (b.x1 - b.x0 > a.x1 - a.x0 || (b.x1 - b.x0 === a.x1 - a.x0 && j < i)) && Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.abs(a.y((a.x0 + a.x1) / 2)[2] - b.y((a.x0 + a.x1) / 2)[2]) < b.s * 4));
+  const lepsia = (b, a, skor) => Math.abs(b.kr - a.kr) > 0.04 && Math.min(b.x1 - b.x0, a.x1 - a.x0) > 0.8 * Math.max(b.x1 - b.x0, a.x1 - a.x0) ? b.kr > a.kr : b.x1 - b.x0 > a.x1 - a.x0 || (b.x1 - b.x0 === a.x1 - a.x0 && skor); // osnova posunutá o jednu čiaru má krajnú čiaru len kde-tu
+  return von.filter((a, i) => !von.some((b, j) => j !== i && lepsia(b, a, j < i) && Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.abs(a.y((a.x0 + a.x1) / 2)[2] - b.y((a.x0 + a.x1) / 2)[2]) < b.s * 4));
 }
 
 const dlzka = (v) => v.reduce((a, q) => a + q.x1 - q.x0, 0);
 const cierne = (o, x0, x1, y0, y1) => { let n = 0; for (let y = Math.max(0, y0 | 0); y < Math.min(o.h, y1); y++) for (let x = Math.max(0, x0 | 0); x < Math.min(o.w, x1); x++) n += o.d[y * o.w + x] < PRAH; return n; };
+
+/** Koľko štvorcových medzier zaberá atrament mimo čiar osnovy medzi x0 a x1 (aj kúsok za koncom osnovy, kde býva zátvorka). */
+const mimoCiar = (o, q, x0, x1, P = 215) => { let n = 0; const T = q.s * 0.2; for (let x = Math.max(0, x0 | 0); x < Math.min(o.w, x1); x++) { const y = q.y(Math.max(q.x0, Math.min(q.x1, x))); let k = 0, v = 0; for (let r = Math.max(0, (y[0] - q.s * 1.3) | 0); r < Math.min(o.h, y[4] + q.s * 1.3); r++) if (!y.some((c) => Math.abs(c - r) <= T)) { v++; k += o.d[r * o.w + x] < P; } if (k < v * 0.8) n += k; } return n / (q.s * q.s); }; // súvisle čierny stĺpec je okraj obrázka alebo taktová čiara
 
 /** Otočí stranu tak, aby osnovy išli zľava doprava. Vráti { obr, osnovy, uhol }. */
 export function narovnaj(o) {
   let obr = o, osnovy = najdiOsnovy(o), uhol = 0; const b = otoc90(o), ob = najdiOsnovy(b);
   if (dlzka(ob) / b.w > dlzka(osnovy) / o.w * 1.2) { obr = b; osnovy = ob; uhol = 90; }
   if (!osnovy.length) return { obr: o, osnovy, uhol: 0 };
-  // kľúč a predznamenanie sú vždy na začiatku, na konci je len čiara
-  let hlasy = 0; for (const q of osnovy) { const k = q.s * 5, a = q.y(q.x0 + k / 2), z = q.y(q.x1 - k / 2); hlasy += Math.sign(cierne(obr, q.x0 + q.s * 0.7, q.x0 + k, a[0] - q.s * 1.5, a[4] + q.s * 1.5) - cierne(obr, q.x1 - k, q.x1 - q.s * 0.7, z[0] - q.s * 1.5, z[4] + q.s * 1.5)); }
-  if (hlasy < 0) { obr = otoc180(obr); osnovy = najdiOsnovy(obr); uhol += 180; }
+  // kľúč a predznamenanie sú vždy na začiatku, na konci je len čiara; samotné čiary osnovy sa nerátajú, na jednej strane fotky bývajú hrubšie
+  const vpred = (o, v) => v.reduce((a, q) => a + Math.max(-3, Math.min(3, mimoCiar(o, q, q.x0 - q.s * 3, q.x0 + q.s * 5) - mimoCiar(o, q, q.x1 - q.s * 5, q.x1 + q.s * 3))), 0), h = vpred(obr, osnovy);
+  if (h < 0) { const o2 = otoc180(obr), v2 = najdiOsnovy(o2); if (vpred(o2, v2) > h) { obr = o2; osnovy = v2; uhol += 180; } } // pri tesnom orezaní môže vyjsť záporne oboje, vtedy platí lepšie
   return { obr, osnovy, uhol };
 }
 
+/** Prázdne osnovy (bez kľúča a nôt) nemá zmysel čítať. */
+export const neprazdne = (o, osnovy) => osnovy.filter((q) => mimoCiar(o, q, q.x0, q.x1 - q.s * 2, 150) > 1.5 || mimoCiar(o, q, q.x0, q.x1 - q.s * 2, 185) > 4.5);
 /** Zoskupí osnovy: sústavy v poradí na strane, v nich časti po jednej alebo dvoch osnovách. */
 export function zoskup(o, osnovy) {
   const plna = (x0, x1, y0, y1, kolko) => { // je medzi y0 a y1 takmer neprerušený zvislý ťah?
@@ -111,8 +134,13 @@ export function zoskup(o, osnovy) {
     return { ciara: plna(x - s * 0.5, X + s * 0.6, y0, y1, 0.93), zatvorka: plna(x - s * 2.6, x - s * 0.5, a.y(a.x0)[1], b.y(b.x0)[3], 0.8) && !plna(x - s * 2.6, x - s * 0.5, a.y(a.x0)[0] - s * 5, a.y(a.x0)[0] - s * 2, 0.8) }; });
   const sustavy = []; let sus = null;
   for (let i = 0; i < osnovy.length; i++) { const z = i ? spoj[i - 1] : null; if (sus && (z?.ciara || z?.zatvorka)) sus.push(i); else sustavy.push(sus = [i]); }
+  // dve samostatné osnovy pod sebou môže spájať bledá alebo ručne kreslená zátvorka, ktorá je kúsok pred ich začiatkom
+  const kreslena = (a, b) => { const s = a.s, L = Math.min(a.x0, b.x0), y0 = a.y(a.x0)[1], y1 = b.y(b.x0)[3]; if (y1 - y0 > s * 20 || Math.abs(a.s - b.s) > s * 0.2) return false; let ma = 0, sp = 0; for (let y = Math.round(y0); y < y1; y++) { sp++; for (let x = Math.max(0, Math.round(L - s * 3.5)); x < L + s * 0.3; x++) if (o.d[y * o.w + x] < 215) { ma++; break; } } return ma / sp >= 0.88; };
+  for (let k = 0; k + 1 < sustavy.length; k++) if (sustavy[k].length === 1 && sustavy[k + 1].length === 1 && kreslena(osnovy[sustavy[k][0]], osnovy[sustavy[k + 1][0]])) sustavy.splice(k, 2, [sustavy[k][0], sustavy[k + 1][0]]);
+  const dvojica = (i) => sustavy.some((v) => v.length === 2 && v[0] === i), N = osnovy.length; // keď je väčšina strany po dvojiciach, platí to aj pre riadky, kde zátvorku nevidno
+  if (N >= 4 && N % 2 === 0 && sustavy.every((v) => v.length <= 2)) { let k = 0; for (let i = 0; i < N; i += 2) k += dvojica(i); if (k >= N / 4 && k < N / 2) { sustavy.length = 0; for (let i = 0; i < N; i += 2) sustavy.push([i, i + 1]); } }
   return sustavy.map((v) => { const casti = [];
-    for (let k = 0; k < v.length; k++) { const i = v[k]; if (k + 1 < v.length && (spoj[i].zatvorka || v.length === 2)) { casti.push([osnovy[i], osnovy[v[k + 1]]]); k++; } else casti.push([osnovy[i]]); }
+    for (let k = 0; k < v.length; k++) { const i = v[k]; if (k + 1 < v.length && (spoj[i]?.zatvorka || v.length === 2)) { casti.push([osnovy[i], osnovy[v[k + 1]]]); k++; } else casti.push([osnovy[i]]); }
     return casti; });
 }
 

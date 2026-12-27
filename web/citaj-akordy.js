@@ -1,6 +1,6 @@
 // Prečíta fotku skladby s akordmi cez Tesseract priamo v telefóne.
 import { pripravStranu, vyrez, tvary } from "./obraz.js";
-import { znakyPera } from "./ruka.js";
+import { rozdiel, znakyPera } from "./ruka.js";
 import { jeAkord, jeAkordovy, opravAkord, podielAkordov, zlozSkladbu } from "./skladba.js";
 const LIB = new URL("./lib/tesseract/", import.meta.url).href;
 const AKORDOVE_ZNAKY = "ABCDEFGHabdegijmnsu#/0123456789+()";
@@ -84,7 +84,9 @@ async function suTlacene(w, pero, znaky) {
   if (!znaky.length) return [];
   const slova = await citajPero(w, pero);
   const iste = slova.filter((s) => s.confidence >= 70 && /^[A-H]/.test(s.text) && jeAkord(opravAkord(s.text))), kryte = znaky.filter((k) => iste.some((s) => { const x = (k.x0 + k.x1) / 2, y = (k.y0 + k.y1) / 2; return x >= s.bbox.x0 && x <= s.bbox.x1 && y >= s.bbox.y0 && y <= s.bbox.y1; }));
-  if (kryte.length >= znaky.length * 0.4) return iste;
+  // rovnaké tlačené akordy majú takmer rovnaký tvar, písané sa vždy trochu líšia
+  const kto = znaky.map((k) => { let naj = 1; for (const q of znaky) if (q !== k) naj = Math.min(naj, rozdiel(k.tvar, q.tvar)); return naj; }).sort((a, b) => a - b), rovnake = kto[Math.floor(kto.length / 2)] < 0.022;
+  if (kryte.length >= znaky.length * (rovnake || znaky.length < 5 ? 0.4 : 0.65)) return iste;
   // odhad pre obrazovku s otázkami
   await w.setParameters({ tessedit_pageseg_mode: "8" });
   for (const k of znaky) { const h = k.y1 - k.y0 + 1, q = vyrez(pero, k.x0 - 2, k.y0 - 2, k.x1 - k.x0 + 5, h + 4, Math.max(1, Math.min(3, 50 / h)), 24), { data: d } = await w.recognize(q); q.width = 0; const x = opravAkord(d.text.replace(/\s+/g, "")); if (d.confidence >= 75 && jeAkord(x)) k.tip = x; }
