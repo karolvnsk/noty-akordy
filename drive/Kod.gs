@@ -2,13 +2,17 @@
  * Noty a akordy: zber skladieb na Google Drive.
  *
  * Beží v účte toho, kto ho nasadil. Prijme fotku alebo výstup z aplikácie a uloží ho do priečinka
- * „Noty a akordy - zber“. Vie súbory len pridávať: nič nečíta späť, neprepisuje a nemaže.
+ * „Noty a akordy - zber“. Zo zberu nič nečíta späť, neprepisuje a nemaže.
+ * Z priečinka „spevnik žalmy“ dáva aplikácii schválené žalmy. Pridať alebo opraviť ich vie len správca
+ * s vlastným kľúčom, prístupový kód používateľov na to nestačí.
  * Oprávnenie drive.file znamená, že skript vidí len súbory, ktoré sám vytvoril, nie zvyšok Drive.
  *
- * Prvé spustenie: funkcia „priprava“. V zázname vypíše tajný kľúč.
+ * Prvé spustenie: funkcia „priprava“. V zázname vypíše tajný kľúč a kľúč správcu.
  * Zmena kľúča: funkcia „novyKluc“. Starý kľúč hneď prestane platiť.
  */
 const PRIECINOK = 'Noty a akordy - zber';
+const SPEVNIK = 'spevnik žalmy';
+const NAJVIAC_NARAZ = 10;                // žalmov v jednej odpovedi
 const NAJVIAC_BAJTOV = 25 * 1024 * 1024; // jeden súbor
 const NAJVIAC_ZA_DEN = 600;              // súborov spolu, poistka proti zahlteniu
 const TYPY = { jpg: 'image/jpeg', json: 'application/json', pdf: 'application/pdf' };
@@ -18,7 +22,10 @@ function priprava() {
   const v = PropertiesService.getScriptProperties();
   if (!v.getProperty('koren')) v.setProperty('koren', Drive.Files.create({ name: PRIECINOK, mimeType: JE_PRIECINOK }).id);
   if (!v.getProperty('kluc')) v.setProperty('kluc', vyrobKluc_());
+  if (!v.getProperty('spevnik')) v.setProperty('spevnik', Drive.Files.create({ name: SPEVNIK, mimeType: JE_PRIECINOK }).id);
+  if (!v.getProperty('spravca')) v.setProperty('spravca', vyrobKluc_());
   console.log('Kľúč: ' + v.getProperty('kluc'));
+  console.log('Správca: ' + v.getProperty('spravca'));
 }
 
 function novyKluc() {
@@ -39,8 +46,11 @@ function doPost(e) {
 
 function prijmi_(d) {
   const v = PropertiesService.getScriptProperties(), kluc = v.getProperty('kluc');
+  if (d.akcia === 'pridaj-zalm') return pridajZalm_(d, v);
   if (!kluc || d.kluc !== kluc) return { ok: false, chyba: 'kluc' };
   if (d.akcia === 'skuska') return { ok: true };
+  if (d.akcia === 'zalmy') return { ok: true, zalmy: zoznamZalmov_(v).map((z) => z.udaje) };
+  if (d.akcia === 'zalm') return dajZalmy_(d, v);
 
   // názvy skladá aplikácia, tu sa len overí ich tvar
   const pripona = /^[a-z0-9-]{1,60}\.(jpg|json|pdf)$/.exec(d.subor || '');
@@ -56,6 +66,43 @@ function prijmi_(d) {
     Drive.Files.create({ name: d.subor, parents: [kam] }, Utilities.newBlob(Utilities.base64Decode(d.data), TYPY[pripona[1]], d.subor));
     v.setProperty('pocet', den + ' ' + (pocet + 1));
     return { ok: true };
+  } finally { zamok.releaseLock(); }
+}
+
+/** Schválené žalmy v spevníku. Údaje do zoznamu sú v popise súboru, aby sa súbory nemuseli otvárať. */
+function zoznamZalmov_(v) {
+  const kde = v.getProperty('spevnik'), von = []; let dalej; if (!kde) return von;
+  do {
+    const r = Drive.Files.list({ q: "'" + kde + "' in parents and trashed = false", pageSize: 500, pageToken: dalej, fields: 'nextPageToken, files(id, description)' });
+    for (const f of r.files || []) { try { const u = JSON.parse(f.description); if (u.id) von.push({ subor: f.id, udaje: u }); } catch (x) { /* cudzí súbor */ } }
+    dalej = r.nextPageToken;
+  } while (dalej);
+  return von;
+}
+
+/** Vydá len žalmy zo zoznamu, nikdy nie iný súbor. */
+function dajZalmy_(d, v) {
+  if (!Array.isArray(d.ids) || !d.ids.length || d.ids.length > NAJVIAC_NARAZ) return { ok: false, chyba: 'tvar' };
+  const subory = zoznamZalmov_(v).filter((z) => d.ids.includes(z.udaje.id)).map((z) => obsah_(z.subor));
+  return subory.length ? { ok: true, subory: subory } : { ok: false, chyba: 'nie je' };
+}
+
+/** Google JSON pri čítaní rozoberie a zmení poradie údajov. Žalm je preto v súbore ako jeden text, ten príde presne. */
+function obsah_(id) { return Drive.Files.get(id, { alt: 'media' }).text; }
+
+/** Správca pridá schválený žalm alebo nahradí jeho staršiu podobu. */
+function pridajZalm_(d, v) {
+  const spravca = v.getProperty('spravca');
+  if (!spravca || d.spravca !== spravca) return { ok: false, chyba: 'kluc' };
+  let s; try { s = JSON.parse(d.data); } catch (x) { return { ok: false, chyba: 'tvar' }; }
+  const z = s.druh === 'noty-akordy-spevnik' && s.zalmy && s.zalmy.length === 1 && s.zalmy[0];
+  if (!z || !/^[\w-]{1,60}$/.test(z.id) || !z.overene || !z.overene.odtlacok || !/^[\p{L}\p{N} _.,-]{1,90}\.json$/u.test(d.subor || '')) return { ok: false, chyba: 'tvar' };
+  const udaje = { id: z.id, nazov: z.nazov, cislo: z.original.cislo, strana: z.zdroj && z.zdroj.strana, odtlacok: z.overene.odtlacok };
+  const zamok = LockService.getScriptLock(); zamok.waitLock(60000);
+  try {
+    const uz = zoznamZalmov_(v).find((x) => x.udaje.id === z.id), blob = Utilities.newBlob(JSON.stringify({ druh: s.druh, text: d.data }), TYPY.json, d.subor), popis = { name: d.subor, description: JSON.stringify(udaje) };
+    if (uz) Drive.Files.update(popis, uz.subor, blob); else Drive.Files.create(Object.assign({ parents: [v.getProperty('spevnik')] }, popis), blob);
+    return { ok: true, uz: !!uz };
   } finally { zamok.releaseLock(); }
 }
 

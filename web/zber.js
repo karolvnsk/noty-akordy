@@ -1,5 +1,5 @@
 // Posielanie skladieb na Google Drive správcu. Vypnuté, kým používateľ nevloží kód a nesúhlasí.
-// Všetko ide najprv do frontu v telefóne a odošle sa, keď je internet. Zo servera sa nič nečíta.
+// Všetko ide najprv do frontu v telefóne a odošle sa, keď je internet. Zo servera sa čítajú len schválené žalmy do spevníka.
 import { fronta, zber } from "./sklad.js";
 const KDE = "noty.zber", TVAR = /^(?:https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/)?([\w-]{40,})(?:\/exec)?[.#]([0-9a-f]{64})$/;
 let nast = null; try { nast = JSON.parse(localStorage.getItem(KDE)); } catch {}
@@ -13,6 +13,11 @@ export function rozoberKod(t) {
   const s = location.hostname === "localhost" && /^(http:\/\/localhost:\d+\/\w+)#([0-9a-f]{64})$/.exec(c); return s ? { url: s[1], kluc: s[2] } : null; // skúšky na tomto počítači
 }
 const volaj = async (n, telo) => { const r = await fetch(n.url, { method: "POST", credentials: "omit", referrerPolicy: "no-referrer", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ kluc: n.kluc, ...telo }), signal: AbortSignal.timeout?.(180000) }); if (!r.ok) throw new Error("server neodpovedá"); return r.json(); };
+/** Otázka na spevník na Drive. Pri chybe vyhodí výnimku so zrozumiteľným textom. */
+export async function vypytaj(telo) {
+  if (!nast) throw new Error("najprv sa prihlás"); let o; try { o = await volaj(nast, telo); } catch { throw new Error("Drive neodpovedá, skontroluj internet"); }
+  if (o.chyba === "kluc") { nast.neplati = true; localStorage.setItem(KDE, JSON.stringify(nast)); throw new Error("prístupový kód už neplatí"); } if (!o.ok) throw new Error("Drive je nedostupný, skús to neskôr"); return o;
+}
 export async function zapni(kod, meno) {
   const k = rozoberKod(kod); if (!k) throw new Error("Kód nie je celý. Skopíruj ho znova.");
   let o; try { o = await volaj(k, { akcia: "skuska" }); } catch { throw new Error("Nepodarilo sa spojiť. Skontroluj internet a kód."); }

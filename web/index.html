@@ -21,12 +21,14 @@
 </main>
 
 <main id="o-spevnik" hidden>
+  <p id="sp-drive" role="status"><small></small></p>
+  <button id="sp-vsetky" hidden></button>
   <input id="sp-hladaj" type="search" aria-label="Hľadať v spevníku" placeholder="Číslo žalmu, strana alebo názov" autocomplete="off" enterkeyhint="search">
   <p id="sp-nic" hidden>Nič som nenašiel. Skús číslo žalmu, napríklad „128“, alebo stranu, napríklad „strana 21“.</p>
   <ul id="sp-zoznam" class="zoznam"></ul>
-  <p id="sp-prazdne" hidden>Spevník je zatiaľ prázdny. Vlož súbor so žalmami, ktorý ti poslal správca.</p>
+  <p id="sp-prazdne" hidden>Spevník je zatiaľ prázdny.</p>
   <label class="tl vedl"><input type="file" id="f-spevnik" accept=".json,application/json" multiple><span>Vložiť súbor so žalmami</span></label>
-  <p><small>Žalmy ostávajú len v tomto zariadení. Nový súbor obnoví žalmy, ktoré už máš.</small></p>
+  <p><small>Stiahnuté a vložené žalmy sú v tomto zariadení a fungujú aj bez internetu.</small></p>
   <button id="sp-vymaz" class="zmazat">Vymazať spevník z tohto zariadenia</button>
 </main>
 
