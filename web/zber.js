@@ -20,7 +20,8 @@ export async function zapni(kod, meno) {
 }
 export async function vypni() { nast = null; chyba = ""; localStorage.removeItem(KDE); await fronta.vycisti(); await zber.vycisti(); naZmenu(); }
 
-const obsah = (s) => ({ druh: s.druh, nazov: s.nazov, zapis: s.zapis, posun: s.posun, riadky: s.riadky, sekcie: s.sekcie, slohy: s.slohy }), noty = (s) => JSON.stringify([s.riadky, s.sekcie, s.slohy]);
+const ZALM = ["hlava", "cislo", "man", "aleluja", "zdroj", "poznamka", "verse"];
+const obsah = (s) => ({ druh: s.druh, nazov: s.nazov, zapis: s.zapis, posun: s.posun, riadky: s.riadky, sekcie: s.sekcie, slohy: s.slohy, ...(s.druh === "zalm" && Object.fromEntries(ZALM.map((k) => [k, s[k]]))) }), noty = (s) => JSON.stringify([s.riadky, s.sekcie, s.slohy, ...(s.druh === "zalm" ? ZALM.map((k) => s[k]) : [])]);
 async function odtlacok(s) { const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(noty(s)))); return [...d.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
 const cas = (t = new Date()) => { const p = (n) => String(n).padStart(2, "0"); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}`; }, subor = (m, pr) => `${m}-${cas().replace(/ /g, "-")}.${pr}`;
 const json = (s, x = {}) => new Blob([JSON.stringify({ aplikacia: "noty-akordy", ...x, ...obsah(s) })], { type: "application/json" });

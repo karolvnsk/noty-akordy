@@ -19,12 +19,12 @@ export async function zaloha() {
   const s = []; for (const { denik, ...x } of await zoznam()) s.push({ ...x, fotky: await Promise.all(x.fotky.map(naText)) });
   return new Blob([JSON.stringify({ druh: "noty-akordy", verzia: 1, skladby: s, pismo: await pismo() })], { type: "application/json" });
 }
-const cele = Number.isInteger, dobreNoty = (x) => cele(x.posun) && (x.slohy === undefined || typeof x.slohy === "string") && Array.isArray(x.sekcie) && x.sekcie.every((s) => cele(s.tonina) && Array.isArray(s.casti) && s.casti.every((c) => Array.isArray(c) && c.every(cele)) && Array.isArray(s.kluc) && s.kluc.every((k) => /^[A-G][1-5]$/.test(k)) && Array.isArray(s.stlpce)
+const cele = Number.isInteger, veta = (t) => typeof t === "string", dobryZalm = (x) => x.hlava && ["nad", "titul", "pod"].every((k) => veta(x.hlava[k])) && ["cislo", "aleluja", "zdroj", "poznamka"].every((k) => veta(x[k])) && Array.isArray(x.verse) && x.verse.every((v) => veta(v.text) && Array.isArray(v.neiste) && Array.isArray(v.zn) && v.zn.every((z) => cele(z.od) && cele(z.po) && /^[a-zA-Z]{4,8}$/.test(z.d))), dobreNoty = (x) => cele(x.posun) && (x.slohy === undefined || typeof x.slohy === "string") && Array.isArray(x.sekcie) && x.sekcie.every((s) => cele(s.tonina) && Array.isArray(s.casti) && s.casti.every((c) => Array.isArray(c) && c.every(cele)) && Array.isArray(s.kluc) && s.kluc.every((k) => /^[A-G][1-5]$/.test(k)) && Array.isArray(s.stlpce)
   && s.stlpce.every((c) => (!c.text || (cele(c.text.os) && Array.isArray(c.text.r) && c.text.r.every((t) => typeof t === "string"))) && c.noty ? Array.isArray(c.noty) && c.noty.every((n) => /^n\d+$/.test(n.id) && cele(n.os) && cele(n.vyska) && cele(n.alter) && /^(x|\d+G?\.*)$/.test(n.dlzka)) : true));
 export async function obnov(subor) {
   const d = JSON.parse(await subor.text()); if (d.druh !== "noty-akordy" || !Array.isArray(d.skladby)) throw new Error("iný súbor");
   const nove = []; for (const x of d.skladby) {
-    if (typeof x.id !== "string" || !(x.druh === "noty" ? dobreNoty(x) : Array.isArray(x.riadky) && x.riadky.every((r) => typeof r.text === "string" && Array.isArray(r.akordy)))) throw new Error("poškodená záloha");
+    if (typeof x.id !== "string" || !(x.druh === "noty" ? dobreNoty(x) : x.druh === "zalm" ? dobreNoty(x) && dobryZalm(x) : Array.isArray(x.riadky) && x.riadky.every((r) => typeof r.text === "string" && Array.isArray(r.akordy)))) throw new Error("poškodená záloha");
     const fotky = []; for (const f of x.fotky ?? []) if (/^data:image\//.test(f)) fotky.push(await (await fetch(f)).blob()); nove.push({ ...x, fotky });
   }
   if (Array.isArray(d.pismo) && d.pismo.every((v) => typeof v.text === "string" && Array.isArray(v.tvar?.a) && v.tvar.a.length === 784) && !(await pismo()).length) await ulozPismo(d.pismo);

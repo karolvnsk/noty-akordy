@@ -6,7 +6,8 @@ import { PRAH, najblizsi, nauc, skupiny } from "./ruka.js";
 import { slova } from "./rozlozenie.js";
 import { vytvorPdf } from "./pdf.js";
 import * as sklad from "./sklad.js";
-import { citajNoty, musicXml, notyPdf, ukazNoty, zatvorNoty } from "./noty.js";
+import { citajNoty, citajZalm, musicXml, notyPdf, prekresliNoty, ukazNoty, zalmPdf, zatvorNoty } from "./noty.js";
+import { ukazZalm, zatvorZalm } from "./zalm-obrazovka.js";
 import * as zber from "./zber.js";
 import { jePdf, otvorPdf, stranaNaObrazok, textStrany } from "./vstup-pdf.js";
 
@@ -16,7 +17,7 @@ let skladba = null, bezi = false, adresy = [];
 // ---------- obrazovky ----------
 function obrazovka(meno, titul) {
   for (const o of ["uvod", "strany", "citanie", "pismo", "skladba", "noty"]) $("o-" + o).hidden = o !== meno;
-  $("spat").hidden = meno === "uvod" || meno === "citanie"; $("titul").textContent = titul; document.body.classList.toggle("siroke", meno === "skladba" || meno === "noty"); if (meno !== "noty") zatvorNoty(); scrollTo(0, 0);
+  $("spat").hidden = meno === "uvod" || meno === "citanie"; $("titul").textContent = titul; document.body.classList.toggle("siroke", meno === "skladba" || meno === "noty"); if (meno !== "noty") { zatvorNoty(); zatvorZalm(); } scrollTo(0, 0);
 }
 function hlas(t, zle = false) { $("hlasenie").hidden = !t; $("hlasenie").textContent = t; $("hlasenie").classList.toggle("zle", zle); }
 async function uvod() {
@@ -24,7 +25,7 @@ async function uvod() {
   let s = []; try { s = await sklad.zoznam(); } catch { hlas("Úložisko telefónu nie je dostupné, skladby sa neuložia. V súkromnom okne Safari to nefunguje.", true); }
   zber.skontroluj(s).catch((x) => console.warn(x)); ukazZber();
   $("prazdne").hidden = s.length > 0; $("zaloha").disabled = !s.length; sklad.pismo().then((v) => { $("zabudni").hidden = !v.length; }).catch(() => {});
-  $("zoznam").replaceChildren(...s.map((x) => { const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"); b.textContent = x.nazov || "Bez názvu"; m.textContent = (x.druh === "noty" ? "Noty · " : "Akordy · ") + new Date(x.zmenene).toLocaleString("sk-SK", { dateStyle: "medium", timeStyle: "short" }); b.append(m); b.onclick = () => otvor(x.id); li.append(b); return li; }));
+  $("zoznam").replaceChildren(...s.map((x) => { const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"); b.textContent = x.nazov || "Bez názvu"; m.textContent = (x.druh === "noty" ? "Noty · " : x.druh === "zalm" ? "Žalm · " : "Akordy · ") + new Date(x.zmenene).toLocaleString("sk-SK", { dateStyle: "medium", timeStyle: "short" }); b.append(m); b.onclick = () => otvor(x.id); li.append(b); return li; }));
 }
 $("spat").onclick = () => { hlas(""); zrusVyber?.(); zrusPismo?.(); uvod(); };
 
@@ -120,26 +121,26 @@ $("f-akordy").onchange = async (e) => {
     if (!nova.riadky.some((r) => r.akordy.length)) hlas("Prečítal som text, ale nenašiel som akordy. Pridaj ich ťuknutím na slabiku.", true);
   } catch (x) { console.warn(x); skladba = null; await uvod(); hlas(`Čítanie sa nepodarilo: ${x?.message ?? x}`, true); } finally { zavriPdf(strany ?? []); }
 };
-for (const rukou of [false, true]) $(rukou ? "f-rukou" : "f-noty").onchange = async (e) => {
+for (const vstup of ["f-noty", "f-rukou", "f-zalmy"]) $(vstup).onchange = async (e) => {
   const subory = [...e.target.files]; e.target.value = ""; if (!subory.length || bezi) return; let s = [];
   try {
     s = await naStrany(subory, false); if (!s?.length) return uvod(); if (s[0].foto) nahlad(s[0].foto); else $("nahlad").hidden = true;
-    let plne = []; const nova = await sleduj("noty", async (h) => { const f = []; for (const x of s) f.push(x.foto ?? await stranaNaObrazok(x.pdf, x.cislo, 2400)); zavriPdf(s); const v = await citajNoty(f, h, rukou); plne = await naZber(f); return v; });
+    let plne = []; const nova = await sleduj("noty", async (h) => { const f = []; for (const x of s) f.push(x.foto ?? await stranaNaObrazok(x.pdf, x.cislo, 2400)); zavriPdf(s); const v = await (vstup === "f-zalmy" ? citajZalm(f, h) : citajNoty(f, h, vstup === "f-rukou")); plne = await naZber(f); return v; });
     if (!nova.sekcie.some((q) => q.stlpce.some((c) => c.noty))) { await uvod(); return hlas("Na strane som našiel osnovy, ale žiadne noty.", true); }
-    zapamataj(nova, plne, rukou ? "rukopis" : "noty"); skladba = nova; ukazPartituru(); zmena(); navigator.storage?.persist?.().catch(() => {});
+    zapamataj(nova, plne, { "f-noty": "noty", "f-rukou": "rukopis", "f-zalmy": "zalm" }[vstup]); skladba = nova; ukazPartituru(); zmena(); navigator.storage?.persist?.().catch(() => {});
   } catch (x) { console.warn(x); zavriPdf(s ?? []); skladba = null; await uvod(); hlas(`Čítanie sa nepodarilo: ${x?.message ?? x}`, true); }
 };
 function fotky(box, cast) {
   adresy.forEach(URL.revokeObjectURL); adresy = skladba.fotky.map((f) => URL.createObjectURL(f)); $(box).replaceChildren(...adresy.map((u) => Object.assign(new Image(), { src: u, alt: "Pôvodná strana" }))); $(box).classList.remove("velka"); fotka(cast, skladba.fotky.length > 0);
 }
-function ukazPartituru() { obrazovka("noty", "Kontrola nôt"); $("n-nazov").value = skladba.nazov; fotky("n-fotky", "n-"); $("n-skryfotku").hidden = !skladba.fotky.length; ukazZber(); ukazNoty(skladba, zmena, (t) => hlas(t, true)); }
+function ukazPartituru() { obrazovka("noty", "Kontrola nôt"); $("n-nazov").value = skladba.nazov; fotky("n-fotky", "n-"); $("n-skryfotku").hidden = !skladba.fotky.length; ukazZber(); ukazNoty(skladba, zmena, (t) => hlas(t, true)); if (skladba.druh === "zalm") ukazZalm(skladba, zmena, prekresliNoty); else zatvorZalm(); }
 
 // ---------- ukladanie ----------
 let casovac = null;
 function zmena() { clearTimeout(casovac); casovac = setTimeout(ulozTeraz, 400); for (const c of ["", "n-"]) $(c + "zber-stav").textContent = ""; }
 async function ulozTeraz() { if (!casovac) return; clearTimeout(casovac); casovac = null; if (!skladba) return; try { await sklad.uloz(skladba); ukazZber(); } catch (x) { hlas(`Skladbu sa nepodarilo uložiť: ${x?.message ?? x}`, true); } }
 addEventListener("pagehide", ulozTeraz); document.addEventListener("visibilitychange", () => document.hidden && ulozTeraz());
-async function otvor(id) { const s = await sklad.nacitaj(id); if (!s) return uvod(); skladba = s; hlas(""); if (s.druh === "noty") ukazPartituru(); else ukazSkladbu(); }
+async function otvor(id) { const s = await sklad.nacitaj(id); if (!s) return uvod(); skladba = s; hlas(""); if (s.druh === "noty" || s.druh === "zalm") ukazPartituru(); else ukazSkladbu(); }
 
 // ---------- skladba ----------
 const vsetkyAkordy = () => skladba.riadky.flatMap((r) => r.akordy).filter((a) => a.a);
@@ -241,7 +242,7 @@ $("ds-zavri").onclick = () => $("d-subor").close();
 const suborove = () => skladba.nazov.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "Skladba";
 // PDF sa dá prepnúť na výšku alebo na šírku. Voľba sa pamätá pri každej skladbe.
 const strana = (n) => (n === 1 ? "1 strana" : n < 5 ? `${n} strany` : `${n} strán`), smery = [...document.querySelectorAll("#ds-smer button")];
-async function vyrobPdf() { const noty = skladba.druh === "noty", d = noty ? 0 : kvinty(); return noty ? await notyPdf(skladba) : await vytvorPdf(skladba.nazov.trim() || "Skladba", skladba.riadky.map((r) => ({ text: r.text, akordy: r.akordy.map((a) => ({ poz: a.poz, nazov: nazovAkordu(a, d) })) })), skladba.nasirku, Math.max(1, skladba.fotky?.length ?? 1)); }
+async function vyrobPdf() { if (skladba.druh === "zalm") return zalmPdf(skladba); const noty = skladba.druh === "noty", d = noty ? 0 : kvinty(); return noty ? await notyPdf(skladba) : await vytvorPdf(skladba.nazov.trim() || "Skladba", skladba.riadky.map((r) => ({ text: r.text, akordy: r.akordy.map((a) => ({ poz: a.poz, nazov: nazovAkordu(a, d) })) })), skladba.nasirku, Math.max(1, skladba.fotky?.length ?? 1)); }
 async function ponukniPdf(tl) {
   const zamkni = (z) => [tl, ...smery, $("ds-zdielat")].forEach((b) => (b.disabled = z)); zamkni(true);
   try {
