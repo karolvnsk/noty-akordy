@@ -1,7 +1,7 @@
 // Obrazovka NOTY: čítanie, zobrazenie, transpozícia, opravy, PDF a MusicXML.
 import { precitaj, precitajRukou } from "./citacka.js";
 import { doXml, menoNoty, podozrive, posunKvint, posunNotu, presunNotu, presunText, spojSustavy, takty, trvanie, zToniny } from "./partitura.js";
-import { OKRAJ, rozmer, zlozPdf } from "./pdf.js";
+import { okrajPre, rozmer, zlozPdf } from "./pdf.js";
 import { bezOpakovania, opravInterpunkciu } from "./text-not.js";
 import { zmensi } from "./obraz.js";
 const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
@@ -69,10 +69,20 @@ async function vykresli(len) {
   for (const [i, s] of skl.sekcie.entries()) {
     const el = box.children[i]; el.dataset.s = i; zle += podozrive(s).size; if (len !== undefined && i !== len) continue;
     if (!s.stlpce.some((c) => c.noty)) { el.replaceChildren(); continue; }
-    let svg; try { svg = await nakresli(doXml([s], { posun: skl.posun, d: posunD() }), sirka, 42); } catch (x) { if (skl === s0 && k === kolo) pozri(`Noty sa nepodarilo nakresliť: ${x.message}`); return; }
-    if (skl !== s0 || k !== kolo) return; vlozSvg(el, svg, s); oznac(el, s);
+    let svg; try { svg = await nakresli(doXml([s], { posun: skl.posun, d: posunD(), lam: true }), sirka, 42); } catch (x) { if (skl === s0 && k === kolo) pozri(`Noty sa nepodarilo nakresliť: ${x.message}`); return; }
+    if (skl !== s0 || k !== kolo) return; vlozSvg(el, svg, s);
+    // ak sa slabiky ešte prekrývajú a menšie noty tomu naozaj pomôžu, nakreslia sa menšie
+    const p0 = prekryte(el); if (p0 > 2) { let ok = false; for (const m of [1.25, 1.55]) { let men; try { men = await nakresli(doXml([s], { posun: skl.posun, d: posunD(), lam: true }), Math.round(sirka * m), 42); } catch { break; } if (skl !== s0 || k !== kolo) return; vlozSvg(el, men, s); if ((ok = prekryte(el) <= p0 * 0.25)) break; } if (!ok) vlozSvg(el, svg, s); }
+    oznac(el, s);
   }
   $("n-rada").textContent = zle ? `Ťukni na notu a oprav ju. V zvýraznených taktoch nesedí počet dôb, skontroluj ich podľa fotky (${zle}).` : "Ťukni na notu a oprav ju. Červené noty skontroluj podľa fotky."; ukazVybranu();
+}
+/** Koľko dvojíc slabík sa v riadku textu pod notami prekrýva. */
+function prekryte(el) {
+  let p = 0;
+  for (const sys of el.querySelectorAll("g.system")) { const r = [...sys.querySelectorAll(".syl")].map((e) => e.getBoundingClientRect()).filter((b) => b.width).sort((a, b) => a.y - b.y || a.x - b.x);
+    for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (Math.abs(r[i].y - r[j].y) < 3 && Math.min(r[i].right, r[j].right) - Math.max(r[i].x, r[j].x) > 2.5) p++; }
+  return p;
 }
 function oznac(el, s) {
   for (const n of vsetky(s)) if (n.neiste) el.querySelector(`#${n.id}`)?.classList.add("neista");
@@ -144,20 +154,37 @@ let sirkaTeraz = 0; new ResizeObserver(() => { const w = $("n-noty").clientWidth
 // ---------- súbory ----------
 export const musicXml = (s) => new Blob([doXml(s.sekcie, { posun: s.posun, nazov: s.nazov.trim() || "Skladba" })], { type: "application/vnd.recordare.musicxml+xml" });
 /** Noty na strany A4. Strana sa láme len medzi riadkami nôt. */
+/** Rozloží skladbu na strany pri stupni zmenšenia k (0 = bežná veľkosť). Bloky idú pod seba, slohy môžu byť v dvoch stĺpcoch vedľa seba. */
+async function rozlozNoty(s, k, box, c, { PW, PH }) {
+  const okraj = okrajPre(k), sirka = PW - 2 * okraj, mierka = 80 - 3 * k, V = 34 - 0.9 * k, R = V * 1.35, medzera = Math.max(6, 30 - 5 * k), bloky = []; box.style.width = sirka + "px";
+  const N = 54 - 1.6 * k, nadpis = []; c.font = `700 ${N}px Arial, sans-serif`; let r = ""; for (const w of (s.nazov.trim() || "Skladba").split(/\s+/)) { if (r && c.measureText(r + " " + w).width > sirka) { nadpis.push(r); r = w; } else r += (r ? " " : "") + w; } nadpis.push(r);
+  bloky.push({ v: nadpis.length * N * 1.18 + medzera * 0.7, kresli: (y) => { c.font = `700 ${N}px Arial, sans-serif`; nadpis.forEach((t, i) => c.fillText(t, okraj, y + i * N * 1.18)); } });
+  for (const q of s.sekcie) {
+    if (!q.stlpce.some((z) => z.noty)) continue; vlozSvg(box, await nakresli(doXml([q], { posun: s.posun, d: posunKvint(s.sekcie[0].tonina, s.posun) }), sirka, mierka), q); const svg = box.querySelector("svg"); svg.style.color = "#000"; svg.style.width = sirka + "px"; svg.style.height = "auto";
+    const O = svg.getBoundingClientRect(), pasy = [...svg.querySelectorAll("g.system")].map((g) => { const b = g.getBoundingClientRect(); return { a: b.top - O.top, z: b.bottom - O.top }; }), rez = pasy.map((b, i) => [i ? (pasy[i - 1].z + b.a) / 2 : Math.max(0, b.a - 12), i + 1 < pasy.length ? (b.z + pasy[i + 1].a) / 2 : Math.min(O.height, b.z + 12)]);
+    svg.setAttribute("width", sirka); svg.setAttribute("height", O.height); const obr = { xml: new XMLSerializer().serializeToString(svg), v: O.height };
+    rez.forEach(([a, z], i) => bloky.push({ v: z - a, za: i === rez.length - 1 ? medzera : 0, obr, kresli: (y) => { c.save(); c.beginPath(); c.rect(0, y, PW, z - a); c.clip(); c.drawImage(obr.img, okraj, y - a, sirka, obr.v); c.restore(); } }));
+  }
+  // slohy bez nôt: číslo pred slohou ostane vysunuté vľavo
+  const F = `400 ${V}px Arial, sans-serif`, od0 = V * 1.8, slohy = (w0, x0) => { c.font = F; return (s.slohy ?? "").trimEnd().split("\n").map((t) => {
+    if (!t.trim()) return { v: R * 0.5, kresli() {} }; const m = /^\s*(\d{1,2}\.)\s+/.exec(t), od = m ? od0 : 0, riadky = []; let r = ""; for (const w of t.slice(m?.[0].length ?? 0).trim().split(/\s+/)) { if (r && c.measureText(r + " " + w).width > w0 - od) { riadky.push(r); r = w; } else r += (r ? " " : "") + w; } riadky.push(r);
+    return { v: riadky.length * R, za: R * 0.35, kresli: (y, dx = 0) => { c.font = F; if (m) c.fillText(m[1], x0 + dx, y); riadky.forEach((q, i) => c.fillText(q, x0 + dx + od, y + i * R)); } }; }); };
+  const poloz = (b) => { const strany = [[]]; let y = okraj; for (const q of b) { if (y + q.v > PH - okraj && strany.at(-1).length) { strany.push([]); y = okraj; } strany.at(-1).push({ q, y }); y += q.v + (q.za ?? 0); } return strany; };
+  if (!s.slohy?.trim()) return poloz(bloky); if (bloky.length > 1) bloky.at(-1).za += 14;
+  const jeden = poloz([...bloky, ...slohy(sirka, okraj)]); if (PW < PH) return jeden;
+  const w2 = (sirka - 60) / 2, sl = slohy(w2, okraj), vys = (x) => x.reduce((a, q, i) => a + q.v + (i < x.length - 1 ? q.za ?? 0 : 0), 0); if (sl.length < 2) return jeden;
+  let pol = 1; while (pol < sl.length - 1 && vys(sl.slice(0, pol)) < vys(sl.slice(pol))) pol++; if (pol > 1 && Math.max(vys(sl.slice(0, pol - 1)), vys(sl.slice(pol - 1))) < Math.max(vys(sl.slice(0, pol)), vys(sl.slice(pol)))) pol--;
+  const casti = [sl.slice(0, pol), sl.slice(pol)], dva = poloz([...bloky, { v: Math.max(...casti.map(vys)), kresli: (y) => casti.forEach((x, i) => { let z = y; for (const q of x) { q.kresli(z, i * (w2 + 60)); z += q.v + (q.za ?? 0); } }) }]);
+  return dva.length < jeden.length ? dva : jeden;
+}
+/** PDF má najviac toľko strán, koľko strán sa odfotilo: podľa potreby sa zmenšia okraje, noty aj písmo. */
 export async function notyPdf(s) {
-  const { W: PW, H: PH } = rozmer(s.nasirku), sirka = PW - 2 * OKRAJ, p = Object.assign(document.createElement("canvas"), { width: PW, height: PH }), c = p.getContext("2d"), obrazky = [], nazov = s.nazov.trim() || "Skladba", box = Object.assign(document.createElement("div"), { className: "meranie" }); box.style.width = sirka + "px"; document.body.append(box);
-  const nova = () => { c.fillStyle = "#fff"; c.fillRect(0, 0, PW, PH); }, uloz = async () => obrazky.push(await new Promise((ok) => p.toBlob(ok, "image/jpeg", 0.92))); nova(); let y = OKRAJ;
-  c.fillStyle = "#111"; c.font = "700 54px Arial, sans-serif"; c.textBaseline = "top"; let r = ""; for (const w of [...nazov.split(/\s+/), null]) { if (w === null || (r && c.measureText(r + " " + w).width > sirka)) { c.fillText(r, OKRAJ, y); y += 64; r = w ?? ""; } else r += (r ? " " : "") + w; } y += 20; let prazdna = true;
+  const { W: PW, H: PH } = rozmer(s.nasirku), p = Object.assign(document.createElement("canvas"), { width: PW, height: PH }), c = p.getContext("2d"), obrazky = [], nazov = s.nazov.trim() || "Skladba", box = Object.assign(document.createElement("div"), { className: "meranie" }), ciel = Math.max(1, s.fotky?.length ?? 1), adresy = []; document.body.append(box);
+  const skus = (k) => rozlozNoty(s, k, box, c, { PW, PH });
   try {
-    for (const q of s.sekcie) {
-      if (!q.stlpce.some((z) => z.noty)) continue; vlozSvg(box, await nakresli(doXml([q], { posun: s.posun, d: posunKvint(s.sekcie[0].tonina, s.posun) }), sirka, 80), q); const svg = box.querySelector("svg"); svg.style.color = "#000"; svg.style.width = sirka + "px"; svg.style.height = "auto";
-      const R = svg.getBoundingClientRect(), pasy = [...svg.querySelectorAll("g.system")].map((g) => { const b = g.getBoundingClientRect(); return { a: b.top - R.top, z: b.bottom - R.top }; }), rez = pasy.map((b, i) => [i ? (pasy[i - 1].z + b.a) / 2 : Math.max(0, b.a - 12), i + 1 < pasy.length ? (b.z + pasy[i + 1].a) / 2 : Math.min(R.height, b.z + 12)]);
-      svg.setAttribute("width", sirka); svg.setAttribute("height", R.height); const u = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" })), img = new Image(); await new Promise((ok, zle) => { img.onload = ok; img.onerror = () => zle(new Error("noty sa nedajú vložiť do PDF")); img.src = u; });
-      for (const [a, z] of rez) { const v = z - a; if (y + v > PH - OKRAJ && !prazdna) { await uloz(); nova(); y = OKRAJ; } c.save(); c.beginPath(); c.rect(0, y, PW, v); c.clip(); c.drawImage(img, OKRAJ, y - a, sirka, R.height); c.restore(); y += v; prazdna = false; } y += 30; URL.revokeObjectURL(u); }
-    // slohy bez nôt: číslo pred slohou ostane vysunuté vľavo
-    const V = 34, R = V * 1.35; let nove = true; c.fillStyle = "#111"; c.textBaseline = "top"; c.font = `400 ${V}px Arial, sans-serif`;
-    for (const t of (s.slohy ?? "").split("\n")) { if (!t.trim()) { y += R * 0.5; continue; } if (nove) { y += 20; nove = false; } const m = /^\s*(\d{1,2}\.)\s+/.exec(t), od = m ? 62 : 0, riadky = []; let r = ""; for (const w of t.slice(m?.[0].length ?? 0).trim().split(/\s+/)) { if (r && c.measureText(r + " " + w).width > sirka - od) { riadky.push(r); r = w; } else r += (r ? " " : "") + w; } riadky.push(r);
-      if (y + riadky.length * R > PH - OKRAJ && !prazdna) { await uloz(); nova(); y = OKRAJ; c.fillStyle = "#111"; } if (m) c.fillText(m[1], OKRAJ, y); for (const q of riadky) { if (y + R > PH - OKRAJ) { await uloz(); nova(); y = OKRAJ; c.fillStyle = "#111"; } c.fillText(q, OKRAJ + od, y); y += R; } y += R * 0.35; prazdna = false; }
-    await uloz(); return { blob: await zlozPdf(nazov, obrazky, s.nasirku), stran: obrazky.length, nahlad: obrazky[0] };
-  } finally { box.remove(); p.width = p.height = 0; }
+    let strany = await skus(0); if (strany.length > ciel) { let zle = 0, dobre = 15, naj = null; while (dobre - zle > 1) { const k = (zle + dobre) >> 1, x = await skus(k); if (x.length <= ciel) { dobre = k; naj = x; } else zle = k; } strany = naj ?? strany; }
+    for (const o of new Set(strany.flat().map((x) => x.q.obr).filter(Boolean))) { const u = URL.createObjectURL(new Blob([o.xml], { type: "image/svg+xml" })); adresy.push(u); o.img = new Image(); await new Promise((ok, zle) => { o.img.onload = ok; o.img.onerror = () => zle(new Error("noty sa nedajú vložiť do PDF")); o.img.src = u; }); }
+    for (const st of strany) { c.fillStyle = "#fff"; c.fillRect(0, 0, PW, PH); c.fillStyle = "#111"; c.textBaseline = "top"; for (const { q, y } of st) q.kresli(y); obrazky.push(await new Promise((ok) => p.toBlob(ok, "image/jpeg", 0.92))); }
+    return { blob: await zlozPdf(nazov, obrazky, s.nasirku), stran: obrazky.length, nahlad: obrazky[0] };
+  } finally { box.remove(); adresy.forEach((u) => URL.revokeObjectURL(u)); p.width = p.height = 0; }
 }

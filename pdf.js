@@ -2,7 +2,7 @@
 import { slova } from "./rozlozenie.js";
 export const OKRAJ = 130, rozmer = (nasirku) => (nasirku ? { W: 2339, H: 1654 } : { W: 1654, H: 2339 });
 
-function rozloz(c, nazov, riadky, v, W) {
+function rozloz(c, nazov, riadky, v, W, OKRAJ) {
   const FA = `700 ${v}px Arial, sans-serif`, FT = `400 ${v}px Arial, sans-serif`, prvky = [], sirka = W - OKRAJ; let y = OKRAJ;
   c.font = `700 ${Math.round(v * 1.5)}px Arial, sans-serif`;
   let nadpis = "", ny = []; for (const s of nazov.split(/\s+/)) { if (nadpis && c.measureText(nadpis + " " + s).width > W - 2 * OKRAJ) { ny.push(nadpis); nadpis = s; } else nadpis += (nadpis ? " " : "") + s; } if (nadpis) ny.push(nadpis);
@@ -18,19 +18,24 @@ function rozloz(c, nazov, riadky, v, W) {
   return { prvky, vyska: y };
 }
 
-/** riadky: [{ text, akordy: [{ poz, nazov }] }]. Vráti { blob, stran, nahlad }. */
-export async function vytvorPdf(nazov, riadky, nasirku) {
+/** Pokusy, ako dostať skladbu na daný počet strán: k = 0 je bežná veľkosť, potom sa zmenšujú okraje aj písmo. */
+export const okrajPre = (k) => Math.max(60, OKRAJ - k * 18);
+
+/** riadky: [{ text, akordy: [{ poz, nazov }] }], ciel = koľko strán má mať (toľko, koľko mala predloha). Vráti { blob, stran, nahlad }. */
+export async function vytvorPdf(nazov, riadky, nasirku, ciel = 1) {
   const { W, H } = rozmer(nasirku);
   const p = Object.assign(document.createElement("canvas"), { width: W, height: H }), c = p.getContext("2d");
-  // Skladba, ktorá presahuje len málo, sa zmenší na jednu stranu
-  let v = 36, r = rozloz(c, nazov, riadky, v, W); for (let m = 34; r.vyska > H - OKRAJ && m >= 27; m--) { const s = rozloz(c, nazov, riadky, m, W); if (s.vyska <= H - OKRAJ) { r = s; v = m; } }
-  const strany = [[]]; let posun = 0;
-  for (const q of r.prvky) { if (q.y - posun > H - OKRAJ && strany.at(-1).length) { strany.push([]); posun = q.y - (q.vyska ?? v) - OKRAJ + v * 0.3; } strany.at(-1).push({ ...q, y: q.y - posun }); }
-  const obrazky = [];
+  const pokus = (v, okraj, stlpcov) => {
+    const S = (W - okraj * 2 + (stlpcov - 1) * 70) / stlpcov, r = rozloz(c, nazov, riadky, v, S - (stlpcov - 1) * 70 + 2 * okraj, okraj), strany = [[]]; let posun = 0, st = 0;
+    for (const q of r.prvky) { if (q.y - posun > H - okraj && strany.at(-1).length) { if (++st === stlpcov) { st = 0; strany.push([]); } posun = q.y - (q.vyska ?? v) - okraj + v * 0.3; } strany.at(-1).push({ ...q, y: q.y - posun, x: st * S }); }
+    return { strany, okraj };
+  };
+  let naj = null; for (let k = 0; k <= 16 && !naj; k++) for (const s of nasirku || k > 5 ? [1, 2] : [1]) { const x = pokus(36 - k, okrajPre(k), s); if (x.strany.length <= ciel) { naj = x; break; } }
+  const { strany, okraj } = naj ?? pokus(30, 90, nasirku ? 2 : 1), obrazky = [];
   for (const [i, s] of strany.entries()) {
     c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); c.textBaseline = "alphabetic";
-    for (const q of s) for (const k of q.casti) { c.font = k.f; c.fillStyle = k.akord ? "#0b4fa8" : "#111"; c.fillText(k.t, k.x, q.y + (k.dy ?? 0)); }
-    if (strany.length > 1) { c.font = "400 26px Arial, sans-serif"; c.fillStyle = "#666"; c.fillText(`${i + 1} / ${strany.length}`, W - OKRAJ - 50, H - 60); }
+    for (const q of s) for (const k of q.casti) { c.font = k.f; c.fillStyle = k.akord ? "#0b4fa8" : "#111"; c.fillText(k.t, k.x + q.x, q.y + (k.dy ?? 0)); }
+    if (strany.length > 1) { c.font = "400 26px Arial, sans-serif"; c.fillStyle = "#666"; c.fillText(`${i + 1} / ${strany.length}`, W - okraj - 50, H - 28); }
     obrazky.push(await new Promise((ok) => p.toBlob(ok, "image/jpeg", 0.92)));
   }
   p.width = p.height = 0;

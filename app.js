@@ -242,7 +242,7 @@ const strana = (n) => (n === 1 ? "1 strana" : n < 5 ? `${n} strany` : `${n} str�
 async function ponukniPdf(tl) {
   const zamkni = (z) => [tl, ...smery, $("ds-zdielat")].forEach((b) => (b.disabled = z)); zamkni(true);
   try {
-    await ulozTeraz(); const noty = skladba.druh === "noty", d = noty ? 0 : kvinty(), v = noty ? await notyPdf(skladba) : await vytvorPdf(skladba.nazov.trim() || "Skladba", skladba.riadky.map((r) => ({ text: r.text, akordy: r.akordy.map((a) => ({ poz: a.poz, nazov: nazovAkordu(a, d) })) })), skladba.nasirku);
+    await ulozTeraz(); const noty = skladba.druh === "noty", d = noty ? 0 : kvinty(), v = noty ? await notyPdf(skladba) : await vytvorPdf(skladba.nazov.trim() || "Skladba", skladba.riadky.map((r) => ({ text: r.text, akordy: r.akordy.map((a) => ({ poz: a.poz, nazov: nazovAkordu(a, d) })) })), skladba.nasirku, Math.max(1, skladba.fotky?.length ?? 1));
     ponukniSubor(v.blob, suborove() + ".pdf", `PDF je hotové (${strana(v.stran)})`, v.nahlad); $("ds-smer").hidden = false; for (const b of smery) { b.setAttribute("aria-pressed", !!b.dataset.sirka === !!skladba.nasirku); b.onclick = () => { if (!!b.dataset.sirka === !!skladba.nasirku) return; skladba.nasirku = !!b.dataset.sirka; $("ds-titul").textContent = "Pripravujem PDF…"; return ponukniPdf(tl); }; }
   } catch (x) { if ($("d-subor").open) $("d-subor").close(); hlas(`PDF sa nepodarilo vytvoriť: ${x?.message ?? x}`, true); } finally { zamkni(false); }
 }
