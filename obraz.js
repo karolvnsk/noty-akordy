@@ -7,11 +7,11 @@ export async function nacitajObrazok(blob) {
 }
 
 /** Zmenší obrázok na uloženie a zobrazenie pri kontrole. */
-export async function zmensi(blob, max = 1600) {
+export async function zmensi(blob, max = 1600, kvalita = 0.8) {
   const o = await nacitajObrazok(blob), k = Math.min(1, max / Math.max(o.naturalWidth, o.naturalHeight));
   const p = novePlatno(Math.round(o.naturalWidth * k), Math.round(o.naturalHeight * k)), c = p.getContext("2d");
   c.fillStyle = "#fff"; c.fillRect(0, 0, p.width, p.height); c.drawImage(o, 0, 0, p.width, p.height);
-  const von = await new Promise((r) => p.toBlob(r, "image/jpeg", 0.8)); p.width = p.height = 0; return von;
+  const von = await new Promise((r) => p.toBlob(r, "image/jpeg", kvalita)); p.width = p.height = 0; return von;
 }
 
 function siva(platno) {

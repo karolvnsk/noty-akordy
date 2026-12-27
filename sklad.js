@@ -1,5 +1,5 @@
 // Skladby uložené v telefóne (IndexedDB) a záloha do súboru.
-let db; const otvor = () => db ??= new Promise((ok, zle) => { const r = indexedDB.open("noty-akordy", 2); r.onupgradeneeded = () => { const m = r.result.objectStoreNames; if (!m.contains("skladby")) r.result.createObjectStore("skladby", { keyPath: "id" }); if (!m.contains("pismo")) r.result.createObjectStore("pismo"); }; r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); db = null; }; ok(r.result); }; r.onerror = () => { db = null; zle(r.error); }; });
+let db; const otvor = () => db ??= new Promise((ok, zle) => { const r = indexedDB.open("noty-akordy", 3); r.onupgradeneeded = () => { const m = r.result.objectStoreNames; if (!m.contains("skladby")) r.result.createObjectStore("skladby", { keyPath: "id" }); if (!m.contains("pismo")) r.result.createObjectStore("pismo"); if (!m.contains("fronta")) r.result.createObjectStore("fronta", { keyPath: "kluc" }); if (!m.contains("zber")) r.result.createObjectStore("zber", { keyPath: "id" }); }; r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); db = null; }; ok(r.result); }; r.onerror = () => { db = null; zle(r.error); }; });
 const rob = async (rezim, f, sklad = "skladby") => { const d = await otvor(); return new Promise((ok, zle) => { const t = d.transaction(sklad, rezim), q = f(t.objectStore(sklad)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => zle(t.error); }); };
 export const uloz = (s) => rob("readwrite", (o) => o.put({ ...s, zmenene: Date.now() }));
 export const nacitaj = (id) => rob("readonly", (o) => o.get(id));
@@ -9,6 +9,10 @@ export const zoznam = async () => (await rob("readonly", (o) => o.getAll())).sor
 // Naučené písmo: ukážky rukou písaných akordov [{ text, tvar }]
 export const pismo = async () => (await rob("readonly", (o) => o.get("vzory"), "pismo")) ?? [];
 export const ulozPismo = (v) => rob("readwrite", (o) => o.put(v, "vzory"), "pismo");
+
+// Posielanie na Drive (zber.js): fronta = súbory, ktoré ešte neodišli, zber = čo sa o skladbe už poslalo
+const tabulka = (t) => ({ uloz: (x) => rob("readwrite", (o) => o.put(x), t), nacitaj: (k) => rob("readonly", (o) => o.get(k), t), zmaz: (k) => rob("readwrite", (o) => o.delete(k), t), kluce: () => rob("readonly", (o) => o.getAllKeys(), t), vycisti: () => rob("readwrite", (o) => o.clear(), t) });
+export const fronta = tabulka("fronta"), zber = tabulka("zber");
 
 const naText = (b) => new Promise((ok, zle) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => zle(r.error); r.readAsDataURL(b); });
 export async function zaloha() {

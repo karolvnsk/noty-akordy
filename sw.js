@@ -1,6 +1,6 @@
 // Aby aplikácia fungovala aj bez internetu. Modely na noty si ukladá čítačka sama (noty-modely-v1).
-const APP = "app-v16", LIB = "lib-v1";
-const SUBORY = ["./", "app.css", "app.js", "akordy.js", "citaj-akordy.js", "skladba.js", "obraz.js", "ruka.js", "rozlozenie.js", "pdf.js", "sklad.js", "noty.js", "partitura.js", "osnovy.js", "znacky.js", "hlavicky.js", "zluc.js", "rukopis.js", "rukopis.bin", "noty.worker.js", "model.worker.js", "dekoder.js", "strop.js", "pamat.js", "kresli.worker.js", "text-not.js", "hlasuj.js", "obluky.js", "vstup-pdf.js", "citacka.js", "manifest.webmanifest", "ikona-180.png"];
+const APP = "app-v17", LIB = "lib-v1";
+const SUBORY = ["./", "app.css", "app.js", "akordy.js", "citaj-akordy.js", "skladba.js", "obraz.js", "ruka.js", "rozlozenie.js", "pdf.js", "sklad.js", "zber.js", "noty.js", "partitura.js", "osnovy.js", "znacky.js", "hlavicky.js", "zluc.js", "rukopis.js", "rukopis.bin", "noty.worker.js", "model.worker.js", "dekoder.js", "strop.js", "pamat.js", "kresli.worker.js", "text-not.js", "hlasuj.js", "obluky.js", "vstup-pdf.js", "citacka.js", "manifest.webmanifest", "ikona-180.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(APP).then((c) => c.addAll(SUBORY)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => /^(app|lib)-v/.test(x) && x !== APP && x !== LIB).map((x) => caches.delete(x)))).then(() => caches.open("noty-modely-v1")).then(async (c) => { for (const k of await c.keys()) if (k.url.includes("segnet")) await c.delete(k); }).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
