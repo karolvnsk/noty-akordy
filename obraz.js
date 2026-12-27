@@ -97,6 +97,7 @@ function oddelCeruzku(platno, pri = null, smer = null) {
   const nad = nadTextom(text, v);
   if (smer) { const s = new Float64Array(zoznam.length + 1); for (let i = 0; i < cislo.length; i++) if (cislo[i] && hist[cislo[i] - 1]) s[cislo[i]] += smer(i); for (const k of vsetky) k.modre = s[k.id] / k.n > 0.012; } // slabší ťah pera
   const TON = pri ? 46 : 60, blede = p.filter((k) => (k.t >= TON || k.modre && k.t >= 10 && !text.includes(k)) && k.v > v * 0.5 && k.v < v * (pri ? 2.2 : 4) && nad(k)); if (blede.length < 3) return null;
+  if (!pri && blede.length > 120 && blede.length > tlac.length * 0.2) return { pasiky: true, pocet: 0 }; // fotka obrazovky: pásiky vyzerajú ako bledé ťahy
   if (!pri && p.filter((k) => k.t >= 40 && k.t < 60).length > blede.length * 0.3) return null; // bez jasnej hranice ide len o nerovnomernú tlač
   for (const k of blede) k.pero = true;
   // drobné čiarky toho istého znaku (vodorovné ťahy v # a F), postupne od už nájdených častí
@@ -254,12 +255,18 @@ function stlpce(platno) {
 }
 
 /** Vráti pole { text, pero } pre každý stĺpec strany. „pero“ je plátno s farebnými poznámkami alebo null. */
+// Fotka obrazovky má cez celú plochu jemné pásiky. Rozmazaním a ostrejším prechodom do bielej zmiznú, tmavá tlač ostane.
+function zmazPasiky(p) {
+  const w = p.width, h = p.height, c = p.getContext("2d"), q = novePlatno(w, h), x = q.getContext("2d"); x.filter = "blur(1.2px)"; x.drawImage(p, 0, 0); x.filter = "none";
+  const o = x.getImageData(0, 0, w, h), d = o.data; if (d[3] === undefined) return; for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.max(0, Math.min(255, (d[i] - 40) * 255 / 130)); c.putImageData(o, 0, 0); q.width = 0;
+}
+
 export async function pripravStranu(blob) {
   const o = await nacitajObrazok(blob), W = o.naturalWidth, H = o.naturalHeight;
   const k = Math.min(W < 1700 ? 1700 / W : W > 2400 ? 2400 / W : 1, 3400 / H, 3);
   let p = novePlatno(Math.round(W * k), Math.round(H * k)), c = p.getContext("2d", { willReadFrequently: true });
   c.fillStyle = "#fff"; c.fillRect(0, 0, p.width, p.height); c.imageSmoothingQuality = "high"; c.drawImage(o, 0, 0, p.width, p.height);
-  const farby = vyrovnajTiene(p); const f = oddelPero(p, farby), t = oddelCeruzku(p), z = (!f || t && t.pocet >= f.pocet * 0.6 ? t : f); const skrt = f && z === f && oddelPrepisane(p, farby, f); let maska = skrt?.maska, pero = skrt ? skrt.pero : z && vyberZnaky(p, z);
+  const farby = vyrovnajTiene(p); let f = oddelPero(p, farby), t = oddelCeruzku(p); if (t?.pasiky) { if (f && f.pocet < 60) f = null; t = null; zmazPasiky(p); } const z = (!f || t && t.pocet >= f.pocet * 0.6 ? t : f); const skrt = f && z === f && oddelPrepisane(p, farby, f); let maska = skrt?.maska, pero = skrt ? skrt.pero : z && vyberZnaky(p, z);
   if (f && z === f && !skrt) { // na strane môže byť pero aj ceruzka naraz
     const pri = f.zoznam.filter((k) => k.pero), smer = (i) => (farby.modra[i] / 250 - f.sm) * f.um + (farby.cervena[i] / 250 - f.sc) * f.uc, c2 = oddelCeruzku(p, pri, smer); if (c2) { zmazVsuvky(p, c2.v); odrezPresah(p, c2.v); const c3 = oddelCeruzku(p, pri, smer); if (c3) { const q = vyberZnaky(p, c3), pc = pero.getContext("2d"); pc.globalCompositeOperation = "multiply"; pc.drawImage(q, 0, 0); pc.globalCompositeOperation = "source-over"; q.width = 0; } }
   }
