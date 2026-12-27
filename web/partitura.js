@@ -43,13 +43,30 @@ export function takty(s) {
 /** Hlasy v jednej osnove taktu: [[{ t, noty }]] */
 function hlasy(tk, os, dva) {
   const v = [[], []], volny = [0, 0], prid = (h, t, noty) => { (v[h] ??= []).push({ t, noty }); volny[h] = Math.max(volny[h] ?? 0, t + Math.max(...noty.map((n) => trvanie(n.dlzka)))); };
-  for (const c of tk.stlpce) { const n = c.noty.filter((q) => q.os === os).sort((a, b) => (b.pomlcka ? -1 : b.vyska) - (a.pomlcka ? -1 : a.vyska)); if (!n.length) continue;
+  for (const c of tk.stlpce) { const vsetky = c.noty.filter((q) => q.os === os).sort((a, b) => (b.pomlcka ? -1 : b.vyska) - (a.pomlcka ? -1 : a.vyska)), n = vsetky.filter((q) => q.hlas === undefined), obsadene = new Set(); if (!vsetky.length) continue;
+    // noty, ktorým hlas určil používateľ: horný 0 (alebo 2), dolný 1 (alebo 3)
+    const dane = []; for (const q of vsetky) if (q.hlas !== undefined) { const g = dane.find((z) => z[0].hlas === q.hlas && z[0].dlzka === q.dlzka && !z[0].pomlcka && !q.pomlcka); if (g) g.push(q); else dane.push([q]); }
+    for (const g of dane) { const p = g[0].hlas, h = [p, p + 2, 1 - p, 3 - p].find((z) => (volny[z] ?? 0) <= c.t && !obsadene.has(z)) ?? 4; obsadene.add(h); prid(h, c.t, g); }
+    if (!n.length) continue;
     const sk = []; for (const q of n) { const g = sk.find((z) => z[0].dlzka === q.dlzka && !z[0].pomlcka && !q.pomlcka); if (g && !(dva && n.length === 2)) g.push(q); else sk.push([q]); }
     if (dva && sk.length === 1 && n.length > 2) { const p = sk[0]; sk.length = 0; sk.push([p[0]], p.slice(1)); }
-    sk.forEach((g, k) => { let h = sk.length > 1 ? k : volny[0] <= c.t ? 0 : 1; while ((volny[h] ?? 0) > c.t) h++; prid(h, c.t, g); }); }
+    sk.forEach((g, k) => { let h = sk.length > 1 ? k : volny[0] <= c.t ? 0 : 1; while ((volny[h] ?? 0) > c.t || obsadene.has(h)) h++; prid(h, c.t, g); }); }
   return v;
 }
 const maDva = (tt, os) => tt.some((tk) => { let kon = 0; return tk.stlpce.some((c) => { const n = c.noty.filter((q) => q.os === os); if (!n.length) return false; const r = new Set(n.map((q) => q.dlzka)).size > 1 || c.t < kon; kon = Math.max(kon, ...n.map((q) => c.t + trvanie(q.dlzka))); return r; }); });
+
+/** Text stĺpca, ktorý zanikne, sa pripojí k susednému stĺpcu. */
+export function presunText(z, na, pred = false) {
+  if (!z.text || !na) return; na.text ??= { os: z.text.os, r: [] }; const a = pred ? z.text.r : na.text.r, b = pred ? na.text.r : z.text.r;
+  na.text.r = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => { const x = a[i] ?? "", y = b[i] ?? ""; return x.endsWith("-") && y ? x.slice(0, -1) + y : `${x} ${y}`.trim(); });
+}
+/** Presunie notu v čase o krok (smer -1 skôr, 1 neskôr): z akordu najprv vystúpi sama vedľa neho, samostatná nota sa pridá k susednému akordu. */
+export function presunNotu(s, id, smer) {
+  const ci = s.stlpce.findIndex((c) => c.noty?.some((n) => n.id === id)); if (ci < 0) return false; const c = s.stlpce[ci], n = c.noty.find((q) => q.id === id);
+  if (c.noty.length > 1) { c.noty.splice(c.noty.indexOf(n), 1); s.stlpce.splice(smer > 0 ? ci + 1 : ci, 0, { noty: [n] }); }
+  else { let k = ci + smer; while (s.stlpce[k] && !s.stlpce[k].noty) k += smer; const d = s.stlpce[k]; if (!d) return false; presunText(c, d, smer > 0); d.noty.push(n); s.stlpce.splice(ci, 1); }
+  delete n.dx; delete n.pod; return true;
+}
 
 /** Indexy taktov, v ktorých nesedí počet dôb. */
 export function podozrive(s) {
@@ -93,7 +110,7 @@ function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl }) {
     const slova = new Map(); for (const c of tk.stlpce) { const t = s.stlpce[c.i]?.text; if (!t || !cast.includes(t.os)) continue; const n1 = c.noty.filter((q) => q.os === t.os && !q.pomlcka).sort((a, b) => b.vyska - a.vyska)[0]; if (n1) slova.set(n1, t.r.map((r, v) => { if (!r) return ""; const pred = prveSlovo[v], po = r.endsWith("-"); prveSlovo[v] = po; return `<lyric number="${v + 1}">${el("syllabic", pred ? (po ? "middle" : "end") : po ? "begin" : "single")}${el("text", zn(po ? r.slice(0, -1) : r))}</lyric>`; }).join("")); }
     // posuvky v poradí, ako idú za sebou v čase
     const znak = new Map(); for (const c of tk.stlpce) for (const q of c.noty) if (!q.pomlcka && cast.includes(q.os)) { const p = posunNotu(q, n, d), k = q.os * 100 + p.vyska, ma = stav[k] ?? zToniny(ton, p.vyska); if (p.alter !== ma) znak.set(q, POSUVKA[p.alter]); stav[k] = p.alter; }
-    cast.forEach((os, k) => hlasy(tk, os, dva[k]).forEach((h, hi) => { if (!h.length) return; naCas(0);
+    cast.forEach((os, k) => hlasy(tk, os, dva[k]).forEach((h, hi) => { if (!h.length) return; naCas(0); const dvaTu = dva[k] || tk.stlpce.some((c) => c.noty.some((q) => q.os === os && q.hlas !== undefined));
       // trámy: noty kratšie než štvrťová v tej istej dobe
       const dobaQ = menovatel === 8 ? 1.5 * Q : Q, tram = h.map((g) => { const z = trvanie(g.noty[0].dlzka); return !celySpev && z && z < Q && !g.noty[0].pomlcka ? Math.floor(g.t / dobaQ) : null; });
       h.forEach((g, gi) => { naCas(g.t); const dl = trvanie(g.noty[0].dlzka);
@@ -101,7 +118,7 @@ function castXml(s, cast, tt, { n, d, zaciatok, prvyTakt, koniec, obl }) {
           let x = md[2] ? "<grace/>" : ""; if (qi) x += "<chord/>"; x += p ? el("pitch", el("step", P[mod(p.vyska, 7)]) + (p.alter ? el("alter", p.alter) : "") + el("octave", Math.floor(p.vyska / 7))) : "<rest/>"; if (!md[2]) x += el("duration", dl);
           const a = obl.zac.get(q.id) ?? [], b = obl.kon.get(q.id) ?? []; for (const z of b) if (z.ta) x += `<tie type="stop"/>`; for (const z of a) if (z.ta) x += `<tie type="start"/>`;
           x += el("voice", k * 4 + hi + 1) + el("type", typ) + "<dot/>".repeat(md[3].length); if (znak.has(q)) x += el("accidental", znak.get(q)); if (trio) x += "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>";
-          if (p) { if (celySpev) x += el("stem", "none"); else if (dva[k] && typ !== "whole" && typ !== "breve") x += el("stem", hi ? "down" : "up"); } if (q.dlzka === "x") x += el("notehead", "normal"); if (cast.length > 1) x += el("staff", k + 1);
+          if (p) { if (celySpev) x += el("stem", "none"); else if (dvaTu && typ !== "whole" && typ !== "breve") x += el("stem", (q.hlas ?? hi % 2) ? "down" : "up"); } if (q.dlzka === "x") x += el("notehead", "normal"); if (cast.length > 1) x += el("staff", k + 1);
           if (!qi && tram[gi] !== null) { const l = tram[gi - 1] === tram[gi], r = tram[gi + 1] === tram[gi]; if (l || r) x += `<beam number="1">${l && r ? "continue" : l ? "end" : "begin"}</beam>`; }
           const ob = [...b.map((z) => z.ta ? `<tied type="stop"/>` : `<slur type="stop" number="${z.c % 6 + 1}"/>`), ...a.map((z) => z.ta ? `<tied type="start"/>` : `<slur type="start" number="${z.c % 6 + 1}"/>`)].join(""); if (ob || q.predel) x += el("notations", ob + (q.predel ? el("articulations", "<breath-mark>tick</breath-mark>") : ""));
           const slovo = g.noty.map((z) => slova.get(z)).find(Boolean); if (slovo && !qi) x += slovo; m += `<note id="${q.id}">${x}</note>`; }); cas = g.t + dl; }); }));

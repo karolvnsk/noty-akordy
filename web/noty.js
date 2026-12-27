@@ -1,6 +1,6 @@
 // Obrazovka NOTY: čítanie, zobrazenie, transpozícia, opravy, PDF a MusicXML.
 import { precitaj, precitajRukou } from "./citacka.js";
-import { doXml, menoNoty, podozrive, posunKvint, posunNotu, spojSustavy, takty, trvanie, zToniny } from "./partitura.js";
+import { doXml, menoNoty, podozrive, posunKvint, posunNotu, presunNotu, presunText, spojSustavy, takty, trvanie, zToniny } from "./partitura.js";
 import { H as PH, W as PW, OKRAJ, zlozPdf } from "./pdf.js";
 import { bezOpakovania, opravInterpunkciu } from "./text-not.js";
 import { zmensi } from "./obraz.js";
@@ -19,7 +19,24 @@ const vsetky = (s) => s.stlpce.flatMap((c) => c.noty ?? []);
 function vlozSvg(el, svg, s) {
   el.innerHTML = svg; if (s.bezNoziciek) for (const m of el.querySelectorAll(".mNum")) m.remove();
   for (const n of vsetky(s)) if (n.dlzka === "x" && !n.pomlcka) { const g = el.querySelector(`#${n.id} .notehead`); if (!g) continue; const b = g.getBBox(), o = b.height * 0.12; for (const x of [b.x - o * 1.6, b.x + b.width + o * 1.6]) { const l = document.createElementNS(NS, "path"); l.setAttribute("d", `M${x} ${b.y - o}V${b.y + b.height + o}`); l.setAttribute("stroke", "currentColor"); l.setAttribute("stroke-width", o * 1.2); g.append(l); } }
+  posunVObraze(el, s);
 }
+
+/** Noty, ktoré používateľ posunul doľava alebo doprava (dx v šírkach hlavičky) alebo zarovnal pod seba (pod). Čas noty sa nemení. */
+function posunVObraze(el, s) {
+  const hl = (id) => el.querySelector(`#${id} .notehead`) ?? el.querySelector(`#${id}.rest`), cislo = (v) => v.toFixed(1);
+  const posunute = []; for (const c of s.stlpce) for (const n of c.noty ?? []) { if (!n.dx && !n.pod) continue; const g = el.querySelector(`#${n.id}`), h = hl(n.id); if (!g || !h) continue; const b = h.getBBox(); let x = (n.dx ?? 0) * b.width;
+    if (n.pod) { const v = vedla(c, n), r = v && hl(v.id)?.getBBox(); if (r) x += r.x + r.width / 2 - b.x - b.width / 2; } if (x) posunute.push({ g, b, x }); }
+  if (!posunute.length) return; const kde = new Map(posunute.map((p) => [p.g, p.x]));
+  // pomocné čiarky idú s notou: každá sa nakreslí znova podľa hlavičiek, ktorým patrí
+  for (const st of new Set(posunute.map((p) => p.g.closest(".staff")))) { const hlavy = [...(st?.querySelectorAll(".note") ?? [])].map((g) => ({ g, b: g.querySelector(".notehead")?.getBBox() })).filter((h) => h.b);
+    for (const sk of st?.querySelectorAll(".ledgerLines") ?? []) for (const p of [...sk.querySelectorAll("path")]) { const b = p.getBBox(), y = b.y + b.height / 2, dole = sk.classList.contains("below"), jej = hlavy.filter((h) => { const cx = h.b.x + h.b.width / 2, cy = h.b.y + h.b.height / 2, o = h.b.height * 0.3; return cx > b.x && cx < b.x + b.width && (dole ? cy > y - o : cy < y + o); }); if (!jej.some((h) => kde.has(h.g))) continue;
+      const pres = Math.max(0, Math.min(...jej.map((h) => h.b.x)) - b.x), useky = jej.map((h) => [h.b.x + (kde.get(h.g) ?? 0) - pres, h.b.x + h.b.width + (kde.get(h.g) ?? 0) + pres]).sort((a, c) => a[0] - c[0]);
+      p.setAttribute("d", useky.map(([a, z]) => `M${cislo(a)} ${cislo(y)}L${cislo(z)} ${cislo(y)}`).join("")); } }
+  for (const { g, x } of posunute) g.setAttribute("transform", `translate(${cislo(x)} 0)`);
+}
+/** Nota, pod ktorú sa dá n zarovnať: najvyššia iná v tom istom stĺpci, najradšej v tej istej osnove. */
+const vedla = (c, n) => c.noty.filter((q) => q !== n && !q.pomlcka && !q.pod).sort((a, b) => (b.os === n.os) - (a.os === n.os) || b.vyska - a.vyska)[0];
 
 // ---------- čítanie ----------
 async function otocFoto(blob, uhol) {
@@ -70,30 +87,45 @@ const novyId = () => `n${Math.max(0, ...skl.sekcie.flatMap(vsetky).map((n) => +n
 function ukazVybranu() {
   for (const e of $("n-noty").querySelectorAll(".vybrana")) e.classList.remove("vybrana"); const q = vybrana && najdi(vybrana); $("n-uprava").hidden = !q; document.body.classList.toggle("panel", !!q); if (!q) { vybrana = null; return; }
   $("n-noty").querySelector(`#${q.n.id}`)?.classList.add("vybrana"); const p = posunNotu(q.n, skl.posun, posunD());
-  $("u-meno").textContent = q.n.pomlcka ? "Pomlčka" : `Nota ${menoNoty(p)}`; for (const b of $("u-vyska").children) b.disabled = !!q.n.pomlcka; for (const b of $("u-posuvka").children) { b.disabled = !!q.n.pomlcka; b.setAttribute("aria-pressed", !q.n.pomlcka && +b.dataset.a === p.alter); }
+  $("u-meno").textContent = q.n.pomlcka ? "Pomlčka" : `Nota ${menoNoty(p)}`; for (const b of $("u-vyska").children) if (b.id !== "u-vlavo" && b.id !== "u-vpravo") b.disabled = !!q.n.pomlcka; for (const b of $("u-posuvka").children) { b.disabled = !!q.n.pomlcka; b.setAttribute("aria-pressed", !q.n.pomlcka && +b.dataset.a === p.alter); }
   const z = q.n.dlzka.replace(/\.+$/, ""); for (const b of $("u-dlzka").children) if (b.dataset.d) { b.setAttribute("aria-pressed", b.dataset.d === z); b.hidden = b.dataset.d === "x" && !q.s.bezNoziciek; } else b.setAttribute("aria-pressed", q.n.dlzka.endsWith("."));
   const tx = q.c.text?.r ?? []; $("u-textL").hidden = !!q.n.pomlcka; if (document.activeElement !== $("u-text")) $("u-text").value = tx.join("\n"); $("u-text").rows = Math.max(1, tx.length);
+  $("u-pod").disabled = !!q.n.pomlcka || !q.n.pod && !vedla(q.c, q.n); $("u-pod").setAttribute("aria-pressed", !!q.n.pod); const sam = q.c.noty.length < 2, ma = (z) => z.some((c) => c.noty); $("u-skor").disabled = sam && !ma(q.s.stlpce.slice(0, q.ci)); $("u-neskor").disabled = sam && !ma(q.s.stlpce.slice(q.ci + 1));
+  const hlas = q.n.hlas ?? (/down/.test(nozicka(q.n.id)) ? 1 : 0); $("u-hlasy").hidden = q.s.bezNoziciek; for (const b of $("u-hlasy").querySelectorAll("button")) b.setAttribute("aria-pressed", +b.dataset.h === hlas);
   $("u-osnova").hidden = q.s.casti.flat().length < 2; $("u-pomlcka").textContent = q.n.pomlcka ? "Zmeniť na notu" : "Zmeniť na pomlčku"; $("u-ciara").textContent = q.s.stlpce[q.ci + 1]?.ciara ? "Zmazať čiaru za" : "Čiara taktu za"; $("u-spat").disabled = !historia.length;
   const t = q.s.tonina + posunD(); $("u-tonina").textContent = t ? `${Math.abs(t)} ${t > 0 ? "♯" : "♭"}` : "žiadne";
 }
+/** Smer nožičky nakreslenej noty podľa toho, či ide od hlavičky hore alebo dole. */
+function nozicka(id) { const g = $("n-noty").querySelector(`#${id}`), h = g?.querySelector(".notehead"), n = g?.querySelector(".stem") ?? g?.closest(".chord")?.querySelector(".stem"); if (!h || !n) return ""; const a = h.getBoundingClientRect(), b = n.getBoundingClientRect(); return (b.top + b.bottom) / 2 > (a.top + a.bottom) / 2 ? "down" : "up"; }
 /** Zmena na vybranej note. f dostane { s, ci, c, ni, n } a vráti nové id výberu, ak sa mení. */
 function uprav(f, id = vybrana) {
-  const q = najdi(id); if (!q) return; historia.push(JSON.stringify(skl.sekcie)); if (historia.length > 60) historia.shift(); const v = f(q); q.n.neiste = false; delete q.n.neiste; if (v !== undefined) vybrana = v; zmena(); vykresli(q.si);
+  const q = najdi(id); if (!q) return; historia.push(JSON.stringify(skl.sekcie)); if (historia.length > 60) historia.shift(); const v = f(q); q.n.neiste = false; delete q.n.neiste; if (v !== undefined) vybrana = v; zmena(); vykresli(q.si).then(naOci);
+}
+/** Vybraná nota nesmie ostať schovaná za panelom ani za hornou lištou. */
+function naOci() {
+  const r = vybrana && $("n-noty").querySelector(`#${vybrana}`)?.getBoundingClientRect(); if (!r) return; const dno = innerHeight - $("n-uprava").offsetHeight - 30, vrch = 150;
+  if (r.bottom > dno) scrollBy({ top: r.bottom - dno + 40, behavior: "smooth" }); else if (r.top < vrch) scrollBy({ top: r.top - vrch - 40, behavior: "smooth" });
 }
 // pracuje sa s tým, čo je vidno (po transpozícii), uloží sa pôvodná výška
 const zmenVysku = (f) => uprav(({ n }) => { const d = posunD(), p = posunNotu(n, skl.posun, d); f(p, najdi(n.id).s.tonina + d); Object.assign(n, posunNotu(p, -skl.posun, -d)); });
 const krok = (k) => zmenVysku((p, t) => { p.vyska = Math.max(7, Math.min(55, p.vyska + k)); p.alter = zToniny(t, p.vyska); });
 const kresliDlzku = (d) => uprav(({ n, s, c }) => { n.dlzka = d; });
 $("u-hore").onclick = () => krok(1); $("u-dole").onclick = () => krok(-1); $("u-oktH").onclick = () => krok(7); $("u-oktD").onclick = () => krok(-7);
+// šípky do strán posunú notu len v obraze, „Skôr“ a „Neskôr“ ju presunú v čase
+const bokom = (k) => uprav(({ n }) => { n.dx = Math.max(-6, Math.min(6, (n.dx ?? 0) + k)); if (!n.dx) delete n.dx; });
+$("u-vlavo").onclick = () => bokom(-0.25); $("u-vpravo").onclick = () => bokom(0.25);
+$("u-pod").onclick = () => uprav(({ n }) => { delete n.dx; if (n.pod) delete n.pod; else n.pod = true; });
+$("u-skor").onclick = () => uprav(({ s, n }) => { presunNotu(s, n.id, -1); }); $("u-neskor").onclick = () => uprav(({ s, n }) => { presunNotu(s, n.id, 1); });
+for (const b of $("u-hlasy").querySelectorAll("button")) b.onclick = () => uprav(({ n }) => { n.hlas = +b.dataset.h; });
 for (const b of $("u-posuvka").children) b.onclick = () => zmenVysku((p) => { p.alter = +b.dataset.a; });
 $("u-dlzka").replaceChildren(...DLZKY.map(([d, t]) => { const b = document.createElement("button"); b.className = "vedl"; b.dataset.d = d; b.textContent = t; b.onclick = () => kresliDlzku(d); return b; }), Object.assign(document.createElement("button"), { className: "vedl", textContent: "Bodka", onclick: () => { const d = najdi(vybrana).n.dlzka; if (d !== "x") kresliDlzku(d.endsWith(".") ? d.replace(/\.+$/, "") : d + "."); } }));
-const novaNota = (n, zm) => ({ id: novyId(), os: n.os, vyska: n.vyska, alter: n.alter, dlzka: n.dlzka, ...zm });
-$("u-akord").onclick = () => uprav(({ s, c, n }) => { const v = (n.pomlcka ? 34 : n.vyska) + 2, x = novaNota(n, { vyska: v, alter: zToniny(s.tonina, v) }); c.noty.push(x); return x.id; });
+const novaNota = (n, zm) => ({ id: novyId(), os: n.os, vyska: n.vyska, alter: n.alter, dlzka: n.dlzka, ...(n.hlas === undefined ? {} : { hlas: n.hlas }), ...zm });
+for (const [b, o] of [["u-akord", 2], ["u-podnu", -2]]) $(b).onclick = () => uprav(({ s, c, n }) => { const v = (n.pomlcka ? 34 : n.vyska) + o, x = novaNota(n, { vyska: v, alter: zToniny(s.tonina, v) }); c.noty.push(x); return x.id; });
 $("u-za").onclick = () => uprav(({ s, ci, n }) => { const x = novaNota(n, {}); if (n.pomlcka) Object.assign(x, { vyska: 34, alter: zToniny(s.tonina, 34) }); s.stlpce.splice(ci + 1, 0, { noty: [x] }); return x.id; });
-$("u-osnova").onclick = () => uprav(({ s, c, n }) => { const os = (n.os + 1) % s.casti.flat().length, v = s.kluc[os][0] === "F" ? 22 : 34, x = novaNota(n, { os, vyska: v, alter: zToniny(s.tonina, v) }); c.noty.push(x); return x.id; });
+$("u-osnova").onclick = () => uprav(({ s, c, n }) => { const os = (n.os + 1) % s.casti.flat().length, v = s.kluc[os][0] === "F" ? 22 : 34, x = novaNota(n, { os, hlas: undefined, vyska: v, alter: zToniny(s.tonina, v) }); c.noty.push(x); return x.id; });
 $("u-pomlcka").onclick = () => uprav(({ s, n }) => { if (n.pomlcka) { delete n.pomlcka; n.vyska = s.kluc[n.os][0] === "F" ? 22 : 34; n.alter = zToniny(s.tonina, n.vyska); } else n.pomlcka = true; });
 $("u-ciara").onclick = () => uprav(({ s, ci }) => { if (s.stlpce[ci + 1]?.ciara) s.stlpce.splice(ci + 1, 1); else s.stlpce.splice(ci + 1, 0, { ciara: "barline" }); });
-$("u-zmaz").onclick = () => uprav(({ s, ci, c, ni }) => { c.noty.splice(ni, 1); const d = c.noty[Math.min(ni, c.noty.length - 1)] ?? s.stlpce.slice(0, ci).reverse().find((q) => q.noty)?.noty[0] ?? s.stlpce.slice(ci + 1).find((q) => q.noty)?.noty[0]; if (!c.noty.length) { const p = s.stlpce.slice(0, ci).reverse().find((q) => q.noty); if (c.text && p) { p.text ??= { os: c.text.os, r: [] }; c.text.r.forEach((x, i) => { const m = p.text.r[i] ?? ""; p.text.r[i] = m.endsWith("-") ? m.slice(0, -1) + x : `${m} ${x}`.trim(); }); for (let i = 0; i < p.text.r.length; i++) p.text.r[i] ??= ""; } s.stlpce.splice(ci, 1); } return d?.id ?? null; });
+$("u-zmaz").onclick = () => uprav(({ s, ci, c, ni }) => { c.noty.splice(ni, 1); const d = c.noty[Math.min(ni, c.noty.length - 1)] ?? s.stlpce.slice(0, ci).reverse().find((q) => q.noty)?.noty[0] ?? s.stlpce.slice(ci + 1).find((q) => q.noty)?.noty[0]; if (!c.noty.length) { const p = s.stlpce.slice(0, ci).reverse().find((q) => q.noty); presunText(c, p); s.stlpce.splice(ci, 1); } return d?.id ?? null; });
 // spojovník na konci znamená, že slovo pokračuje pod ďalšou notou
 $("u-text").onchange = () => { const r = $("u-text").value.split("\n").map((t) => t.replace(/\s+/g, " ").trim()); while (r.length && !r.at(-1)) r.pop(); uprav(({ c, n }) => { if (r.length) c.text = { os: c.text?.os ?? n.os, r }; else delete c.text; }); };
 $("u-spat").onclick = () => { if (!historia.length) return; skl.sekcie = JSON.parse(historia.pop()); zmena(); vykresli(); };
@@ -104,7 +136,7 @@ $("u-tonM").onclick = () => zmenToninu(-1); $("u-tonP").onclick = () => zmenToni
 $("n-noty").onclick = (e) => {
   let naj = null; const s = e.target.closest(".osnova"); if (!s) return;
   for (const g of s.querySelectorAll(".note .notehead, .rest")) { const r = g.getBoundingClientRect(), v = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)) + Math.hypot((r.left + r.right) / 2 - e.clientX, (r.top + r.bottom) / 2 - e.clientY) * 0.1; if (v < 26 && (!naj || v < naj.v)) { const id = g.closest(".note, .rest").id; if (/^n\d+$/.test(id)) naj = { v, id }; } }
-  vybrana = naj?.id ?? null; ukazVybranu(); if (naj) { const r = $("n-noty").querySelector(`#${naj.id}`).getBoundingClientRect(), dno = innerHeight - $("n-uprava").offsetHeight - 30; if (r.bottom > dno) scrollBy({ top: r.bottom - dno + 40, behavior: "smooth" }); }
+  vybrana = naj?.id ?? null; ukazVybranu(); if (naj) naOci();
 };
 const posun = (n) => { skl.posun = Math.max(-11, Math.min(11, skl.posun + n)); zmena(); vykresli(); }; $("n-nizsie").onclick = () => posun(-1); $("n-vyssie").onclick = () => posun(1);
 let sirkaTeraz = 0; new ResizeObserver(() => { const w = $("n-noty").clientWidth; if (skl && w && Math.abs(w - sirkaTeraz) > 20) { const prve = !sirkaTeraz; sirkaTeraz = w; if (!prve) vykresli(); } }).observe($("n-noty"));
