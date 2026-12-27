@@ -40,6 +40,12 @@ export function maleNoty(v, odX, doX, pod = []) { // nad plnou notou druhého hl
   return von;
 }
 
+/** Dve zvislé čiarky krížika vľavo od hlavičky: siahajú vysoko nad ňu aj pod ňu, čiarky recitačnej noty len po jej okraj. */
+export function zvislyKrizik(v, hl) {
+  const { w, h, d } = v.obraz, s = v.s, plne = []; for (let x = Math.round(hl.x - s * 3); x <= hl.x - s * 1.05; x++) { if (x < 0) continue; let n = 0, m = 0; for (let y = Math.round(hl.y - s * 1.2); y <= hl.y + s * 1.15; y++) if (y >= 0 && y < h) { m++; n += d[y * w + x] < PRAH || (x + 1 < w && d[y * w + x + 1] < PRAH); } if (m && n >= m * 0.88) plne.push(x); }
+  const sk = []; for (const x of plne) { const p = sk.at(-1); if (p && x - p.b <= 1) p.b = x; else sk.push({ a: x, b: x }); }
+  return sk.some((p) => p.b - p.a > s * 0.45) ? false : sk.some((p, i) => sk.slice(i + 1).some((q) => { const r = (q.a + q.b - p.a - p.b) / 2; return r > s * 0.3 && r < s * 0.95; }));
+}
 /** Krížik, odrážka alebo béčko tesne vľavo od hlavičky. Vráti "#", "N", "b", null, alebo "?" ak tam niečo je, ale nedá sa určiť. */
 export function posuvka(v, hl, vyska = 1.9) {
   const { w, h, d } = v.obraz, s = v.s, tma = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[y * w + x] < PRAH;

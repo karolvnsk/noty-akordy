@@ -1,12 +1,14 @@
 // Text piesne pri notách: vystrihnutie pásov okolo osnov, čítanie cez Tesseract a slabiky s polohou.
 import { podielAkordov } from "./skladba.js";
+import { sklonRiadkov, spodkyPismen, vyrovnajRiadky, uciariaRiadkov, zmazPodciarknutia } from "./riadky.js";
 const PRAH = 150;
 
 /** Jeden pás vyrovnaný podľa osnovy vz. od, po = vzdialenosť v medzerách čiar od okraja osnovy. */
 function pas(o, os, kde, vz, od, po) {
-  if (po - od < 1.4) return null; const s = vz.s, k = Math.min(3, Math.max(1, 24 / s)), dole = kde !== "nad", x0 = vz.x0 - s * 1.5, w = Math.round((vz.x1 - x0 + s * (kde === "slohy" ? 2 : 1)) * k), h = Math.round((po - od) * s * k), d = new Uint8Array(w * h).fill(255);
+  if (po - od < 1.4) return null; const s = vz.s, k = Math.min(3, Math.max(1, 24 / s)), dole = kde !== "nad", x0 = vz.x0 - s * 1.5, w = Math.round((vz.x1 - x0 + s * (kde === "slohy" ? 2 : 1)) * k), h = Math.round((po - od) * s * k); let d = new Uint8Array(w * h).fill(255);
   for (let X = 0; X < w; X++) { const x = x0 + X / k, y = vz.y(x), zac = dole ? y[4] + od * s : y[0] - po * s; for (let Y = 0; Y < h; Y++) { const yy = zac + Y / k, xi = Math.floor(x), yi = Math.floor(yy); if (xi < 0 || yi < 0 || xi >= o.w - 1 || yi >= o.h - 1) continue; const tx = x - xi, ty = yy - yi, p = yi * o.w + xi; d[Y * w + X] = (o.d[p] * (1 - tx) + o.d[p + 1] * tx) * (1 - ty) + (o.d[p + o.w] * (1 - tx) + o.d[p + o.w + 1] * tx) * ty; } }
-  const surove = o.zalm && new Uint8Array(d); ocisti(d, w, h, s * k, kde === "slohy"); return { ...(surove && { surove }), os, kde, w, h, d, x0, k, s: s * k, ...(kde === "slohy" && { hviezdy: vyberHviezdy(d, w, h, s * k) }) };
+  if (o.zalm && kde === "slohy" && h > s * k * 8) { const c = new Uint8Array(d); ocisti(c, w, h, s * k, true); d = vyrovnajRiadky(d, w, h, sklonRiadkov(...spodkyPismen(c, w, h, s * k), w, h, s * k)); }
+  const surove = o.zalm && new Uint8Array(d); ocisti(d, w, h, s * k, kde === "slohy"); const hviezdy = kde === "slohy" && vyberHviezdy(d, w, h, s * k, surove ? uciariaRiadkov(d, w, h, s * k) : []); if (surove && hviezdy) zmazPodciarknutia(d, w, h, s * k); return { ...(surove && { surove }), os, kde, w, h, d, x0, k, s: s * k, ...(hviezdy && { hviezdy }) };
 }
 /** Osnova, pod ktorou sú slohy: posledná na strane. Malá ukážka nôt bokom od hlavných osnov sa neráta. */
 export function osnovaSloh(osnovy) {
@@ -40,14 +42,15 @@ export function pasyTextu(o, sus, pred, za) {
   return von;
 }
 /** Hviezdičky (*) uprostred veršov: Tesseract ich číta ako náhodné znaky. Nájdu sa podľa ramien, zmažú sa a vráti sa ich poloha. */
-export function vyberHviezdy(d, w, h, s) {
+export function vyberHviezdy(d, w, h, s, ucia = []) {
   const m = new Uint8Array(w * h), zas = [], von = []; for (let z = 0; z < m.length; z++) { if (m[z] || d[z] >= PRAH) continue; m[z] = 1; zas.push(z); const b = []; let x0 = w, x1 = 0, y0 = h, y1 = 0;
     while (zas.length) { const p = zas.pop(), x = p % w, y = (p - x) / w; b.push(p); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) { const X = x + f, Y = y + e; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const q = Y * w + X; if (!m[q] && d[q] < PRAH) { m[q] = 1; zas.push(q); } } }
-    const si = x1 - x0 + 1, vy = y1 - y0 + 1; if (si < s * 0.9 || si > s * 2.2 || vy < s * 0.9 || vy > s * 2.4 || si / vy < 0.7 || si / vy > 1.3) continue;
+    const si = x1 - x0 + 1, vy = y1 - y0 + 1; if (si < s * 0.9 || si > s * 3.4 || vy < s * 0.9 || vy > s * 3.4 || si / vy < 0.7 || si / vy > 1.3) continue;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, tma = (x, y) => d[Math.round(y) * w + Math.round(x)] < PRAH; let stred = 0; for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) stred += tma(cx + f, cy + e); if (stred < 6) continue;
     let ramena = 0; for (let i = 0, pred = tma(cx + si * 0.36, cy); i < 72; i++) { const u = (i + 1) / 72 * 2 * Math.PI, t = tma(cx + Math.cos(u) * si * 0.36, cy + Math.sin(u) * vy * 0.36); if (t && !pred) ramena++; pred = t; }
     const plus = ramena === 4 && b.length < si * vy * 0.36 && [[0.38, 0], [-0.38, 0], [0, 0.38], [0, -0.38]].every(([a, e]) => [-2, 0, 2].some((f) => tma(cx + a * si + (a ? 0 : f), cy + e * vy + (e ? 0 : f)))) && [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([a, e]) => !tma(cx + a * si * 0.28, cy + e * vy * 0.28));
-    if (!plus && (ramena < 5 || ramena > 7)) continue;
+    if (!plus && (ramena < 5 || ramena > 7 || si > s * 2.2 || vy > s * 2.4)) continue;
+    if (!plus && ucia.some((u) => Math.abs(y1 - u) < s * 0.35)) continue; // hviezdička je vytlačená vyššie, na účiarí stojí písmeno
     let sused = false; for (let y = y0; y <= y1 && !sused; y++) for (let e = 3; e <= s * (plus ? 0.55 : 0.8); e++) { const a = x0 - e, z2 = x1 + e; if ((a >= 0 && d[y * w + Math.round(a)] < PRAH) || (z2 < w && d[y * w + Math.round(z2)] < PRAH)) { sused = true; break; } } if (sused) continue; // písmeno v slove, hviezdička stojí sama
     von.push({ x: cx, y: cy, z: plus ? "+" : "*" }); for (const p of b) for (let e = -2; e <= 2; e++) for (let f = -2; f <= 2; f++) { const q = p + e * w + f; if (q >= 0 && q < d.length) d[q] = 255; } }
   return von;
@@ -58,13 +61,17 @@ function ocisti(d, w, h, s, slohy) {
     while (zas.length) { const p = zas.pop(), x = p % w, y = (p - x) / w; b.push(p); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) { const X = x + f, Y = y + e; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const q = Y * w + X; if (!m[q] && d[q] < PRAH) { m[q] = 1; zas.push(q); } } }
     const si = x1 - x0 + 1, vy = y1 - y0 + 1, tah = b.length / Math.hypot(si, vy); // v slohách sa mažú aj šikmé čiarky a oblúčiky pod slabikami a hrubé zvislé značky; písmo tam býva väčšie
     let rovna = false; if (slohy && si > s * 1.05 && si > vy * 1.4) { let sx = 0, sy = 0, xx = 0, xy = 0; for (const p of b) { const x = p % w, y = (p - x) / w; sx += x; sy += y; xx += x * x; xy += x * y; } const n = b.length, k = (n * xy - sx * sy) / (n * xx - sx * sx || 1), q = (sy - k * sx) / n; rovna = b.every((p) => { const x = p % w; return Math.abs((p - x) / w - k * x - q) < s * 0.36; }); } // rovná čiarka, písmeno je vyššie
-    if (rovna || vy > s * (slohy ? 4 : 2.7) || (vy > s * 1.9 && si < s * 0.35) || (si > s * 1.05 && vy < s * 0.75) || si > s * 7 || (slohy && (x0 <= 1 || (si > s * 1.05 && si > vy * 1.4 && tah < s * 0.36) || (vy > s * 1.5 && vy > si * 2.6 && b.length > si * vy * 0.8)))) for (const p of b) for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) { const q = p + e * w + f; if (q >= 0 && q < d.length) d[q] = 255; } }
+    const vykricnik = slohy && si < s * 0.75 && vy > s * 1.2 && (() => { let n = 0; for (let y = y1 + Math.ceil(s * 0.12); y <= y1 + s * 0.75; y++) for (let x = x0; x <= x1; x++) n += y < h && d[y * w + x] < PRAH; return n > s * s * 0.03; })(); if (vykricnik) continue; // pod ťahom je bodka
+    const dvojica = si > s * 1.7 && si < s * 4.6 && vy < s * 3.7; // „ky“ sa v tlači dotýka, nie je to nožička noty
+    if (slohy && si > s * 7 && vy > s * 0.75) { const st = new Map(); for (const p of b) { const x = p % w; if (!st.has(x)) st.set(x, []); st.get(x).push((p - x) / w); } // dlhá linka sa dotkla písmena: zmaže sa len linka
+      for (const [x, v] of st) { v.sort((p, q) => p - q); for (let i = 0; i < v.length;) { let j = i; while (j + 1 < v.length && v[j + 1] === v[j] + 1) j++; if (j - i + 1 <= s * 0.36) for (let y = v[i] - 1; y <= v[j] + 1; y++) if (y >= 0 && y < h) d[y * w + x] = 255; i = j + 1; } } continue; }
+    if (rovna || vy > s * (slohy ? 4 : dvojica ? 3.7 : 2.7) || (vy > s * 1.9 && si < s * 0.35) || (si > s * 1.05 && vy < s * 0.75) || si > s * 7 || (slohy && (x0 <= 1 || (si > s * 1.05 && si > vy * 1.4 && tah < s * 0.36) || (vy > s * 1.5 && vy > si * 2.6 && b.length > si * vy * 0.8)))) for (const p of b) for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) { const q = p + e * w + f; if (q >= 0 && q < d.length) d[q] = 255; } }
 }
 
 /** Slabiky z jedného riadka textu: [{ t, x0, x1 }]. Rozdelené slovo má na konci slabiky spojovník. */
 export function slabiky(slova, s = 0) {
   const von = []; let spoj = false; for (const w of slova) { let a = null; const uloz = (sp) => { if (a) von.push({ ...a, t: a.t + (sp ? "-" : "") }); else if (sp && von.length && !von.at(-1).t.endsWith("-")) von.at(-1).t += "-"; a = null; };
-    for (const z of w.znaky) { if (s && a && /^[aikosuvz]$/i.test(a.t) && z === w.znaky[1] && z.x0 - a.x1 > s * 0.33 && /[\p{L}\p{N}]/u.test(z.text)) uloz(false); if (/^[-–—‐]+$/.test(z.text)) { uloz(true); continue; } if (a) { a.t += z.text; a.x1 = z.x1; } else a = { t: z.text, x0: z.x0, x1: z.x1 }; } uloz(false); }
+    for (const z of w.znaky) { if (s && a && /^[aikosuvz]$/i.test(a.t) && z === w.znaky[1] && z.x0 - a.x1 > s * 0.33 && /[\p{L}\p{N}]/u.test(z.text)) uloz(false); if (/^[-–—‐]+$/.test(z.text)) { uloz(true); continue; } if (a && /\p{Ll}$/u.test(a.t) && /^\p{Lu}/u.test(z.text)) uloz(false); if (a) { a.t += z.text; a.x1 = z.x1; } else a = { t: z.text, x0: z.x0, x1: z.x1 }; } uloz(false); }
   return von.filter((q) => /[\p{L}\p{N}]/u.test(q.t) || q.t.length > 1);
 }
 export const jeText = (slova) => { const t = slova.map((w) => w.text).join(" "), pism = (t.match(/\p{Ll}/gu) ?? []).length, istota = slova.reduce((a, w) => a + w.istota * w.text.length, 0) / slova.reduce((a, w) => a + w.text.length, 0); return pism >= 4 && pism > t.replace(/\s/g, "").length * 0.45 && istota > 45 && podielAkordov(slova) < 0.5 && !/^\W*man\W*$/i.test(t); };
@@ -78,15 +85,15 @@ export function zlozSlohy(riadky) {
 
 /** Bodkočiarku číta Tesseract ako čiarku. Rozhodne bodka nad ňou v obraze. */
 export function bodkociarka(p, o, z) {
-  const g = z.symbols?.at(-1); if (!g || g.text !== "," || !z.text.endsWith(",") || z.text.length < 3) return z.text;
+  const g = z.symbols?.at(-1); if (!g || !/^[,:;]$/.test(g.text) || !z.text.endsWith(g.text) || z.text.length < 3) return z.text;
   const tma = (x, y) => x >= 0 && y >= 0 && x < p.w && y < p.h && p.d[y * p.w + x] < PRAH, dno = Math.round(z.bbox.y1 - o + p.s * 0.2), stlp = (x) => { for (let y = dno; y > dno - p.s * 2.4; y--) if (tma(x, y)) return true; return false; }, useky = []; let zac = null;
-  let x1 = Math.round(z.bbox.x1 - o + 2); for (let i = 0; i < p.s * 0.8 && !stlp(x1); i++) x1--; let x0 = x1; while (x1 - x0 < p.s && stlp(x0 - 1)) x0--; if (x1 - x0 > p.s * 0.55) return z.text;
-  for (let y = dno; y > dno - p.s * 2.4; y--) { let t = 0; for (let x = x0; x <= x1; x++) t += tma(x, y); if (t && zac === null) zac = y; else if (!t && zac !== null) { useky.push([y + 1, zac]); zac = null; } } if (zac !== null) return z.text;
-  useky.splice(0, useky.length, ...useky.filter(([a, b]) => b - a >= p.s * 0.06)); const m = useky.length === 2 && useky[0][0] - useky[1][1], bodka = useky[1] && useky[1][1] - useky[1][0] + 1;
-  return m > p.s * 0.12 && m < p.s * 0.9 && bodka > p.s * 0.1 && bodka < p.s * 0.45 ? z.text.slice(0, -1) + ";" : z.text;
+  let x1 = Math.round(z.bbox.x1 - o + 2); for (let i = 0; i < p.s * 0.8 && !stlp(x1); i++) x1--; let x0 = x1; while (x1 - x0 < p.s && stlp(x0 - 1)) x0--; if (x1 - x0 > p.s * 0.55) x0 = x1 - Math.round(p.s * 0.32); // písmeno siaha nad čiarku
+  for (let y = dno; y > dno - p.s * 2.4; y--) { let t = 0; for (let x = x0; x <= x1; x++) t += tma(x, y); if (t && zac === null) zac = y; else if (!t && zac !== null) { useky.push([y + 1, zac]); zac = null; } }
+  const casti = useky.filter(([a, b]) => b - a >= p.s * 0.06), [d1, d2] = casti, m = d2 ? d1[0] - d2[1] : 0, bodka = d2 ? d2[1] - d2[0] + 1 : 0, spodok = d1 ? d1[1] - d1[0] + 1 : 0, dve = m > p.s * 0.12 && m < p.s * 0.9 && bodka > p.s * 0.1 && bodka < p.s * 0.45;
+  return !dve || g.text === ";" ? z.text : z.text.slice(0, -1) + (spodok > p.s * 0.58 || g.text === "," ? ";" : ":");
 }
 /** Riadky textu pri notách: slabiky s polohou na strane. */
-export function riadkyPriNotach(data, p, o) { const nax = (v) => p.x0 + (v - o) / p.k; return (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((z) => z.lines)).map((l) => l.words.filter((z, i) => /\p{L}/u.test(z.text) || /^[-–—‐]+$/.test(z.text) || (i === 0 && /\d/.test(z.text))).filter((z, i, v) => z.text.length > 1 || z.confidence >= 30 || /^\W$/.test(z.text) || /^[-–—‐]/.test(v[i + 1]?.text ?? "")).map((z) => ({ text: z.text, istota: z.confidence, y: (z.bbox.y0 + z.bbox.y1) / 2, znaky: z.symbols.map((g, gi) => ({ text: gi === z.symbols.length - 1 && bodkociarka(p, o, z).endsWith(";") ? ";" : g.text, x0: nax(g.bbox.x0), x1: nax(g.bbox.x1) })) }))).filter((l) => l.length && jeText(l)).map((l) => slabiky(l, p.s / p.k)); }
+export function riadkyPriNotach(data, p, o) { const nax = (v) => p.x0 + (v - o) / p.k; return (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((z) => z.lines)).map((l) => l.words.filter((z, i) => /\p{L}/u.test(z.text) || /^[-–—‐]+$/.test(z.text) || (i === 0 && /\d/.test(z.text)) || (i < 3 && /^\d{1,2}[.,]$/.test(z.text))).filter((z, i, v) => z.text.length > 1 || z.confidence >= 30 || /^\W$/.test(z.text) || /^[-–—‐]/.test(v[i + 1]?.text ?? "")).map((z) => ({ text: z.text, istota: z.confidence, y: (z.bbox.y0 + z.bbox.y1) / 2, znaky: z.symbols.map((g, gi) => ({ text: gi === z.symbols.length - 1 && bodkociarka(p, o, z).endsWith(";") ? ";" : g.text, x0: nax(g.bbox.x0), x1: nax(g.bbox.x1) })) }))).filter((l) => l.length && jeText(l)).map((l) => slabiky(l, p.s / p.k)); }
 /** Prečíta pásy. Vráti ku každému riadky [[{ t, x0, x1 }]] v súradniciach strany. */
 export async function precitajText(pasy, hlas = () => {}) {
   const LIB = new URL("./lib/tesseract/", import.meta.url).href, { default: T } = await import("./lib/tesseract/tesseract.esm.min.js");
@@ -121,7 +128,7 @@ export function priradText(stlpce, pasy, medzera) {
   const ciele = stlpce.filter((c) => c.noty?.some((n) => n.os === p.os && !n.pomlcka)); if (!ciele.length) return;
   const riadky = p.kde === "nad" ? p.riadky.slice(-1) : p.riadky.slice(0, 6);
   // „R.:“ a čísla slôh sa čítajú zle najčastejšie, dajú sa odvodiť
-  if (p.kde === "nad" && riadky[0]) { const r = riadky[0], i = r.findIndex((q) => (q.x0 + q.x1) / 2 > ciele[0].x - medzera * 2.2), pred = r.slice(0, i).map((q) => q.t).join(""); if (i > 0 && i < 5 && /[:.]/.test(pred) | !/\d/.test(pred)) r.splice(0, i, { t: /\d/.test(pred) ? pred : "R.:", x0: r[0].x0, x1: r[i - 1].x1 }); }
+  if (p.kde === "nad" && riadky[0]) { const r = riadky[0], i = r.findIndex((q) => (q.x0 + q.x1) / 2 > ciele[0].x - medzera * 2.2), pred = r.slice(0, i).map((q) => q.t).join(""); if (i > 0 && i < 5 && /[:.]/.test(pred) | !/\d/.test(pred)) r.splice(0, i, { t: /\d/.test(pred) ? pred.replace(/^\D*(\d{1,2})\D*$/, "$1.") : "R.:", x0: r[0].x0, x1: r[i - 1].x1 }); }
   // podčiarknuté písmená rovnakého tvaru sa čítajú ako veľké
   for (const r of riadky) r.forEach((q, i) => { const pr = r[i - 1]?.t; if (pr && (pr.endsWith("-") || (!/[.!?:"“”„]$/.test(pr) && /^[OSVZŽUCWXPK]{1,3}-$/.test(q.t)))) q.t = q.t.toLowerCase(); });
   if (riadky.length > 1 && riadky.some((r) => /^\d\./.test(r[0]?.t))) riadky.forEach((r, v) => { if (r[0]) r[0].t = r[0].t.replace(/^(\d\.?|R\.)(?=\p{L}|$)/u, `${v + 1}. `).trim(); });

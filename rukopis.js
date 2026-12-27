@@ -84,6 +84,11 @@ export function bodyToniny(m, Z) {
 }
 export const vyberToninu = (body) => { const s = {}; for (const b of body) for (const [k, v] of Object.entries(b)) s[k] = (s[k] ?? 0) + v; return +Object.entries(s).sort((a, b) => b[1] - a[1])[0][0]; };
 
+/** Čo treba skontrolovať podľa fotky: slabo viditeľná hlavička, výška medzi dvoma miestami, nejasná nožička alebo zástavka, nezhoda sietí. */
+export const neistaHlavicka = (h, dlzka) => { const p = /^[84]/.test(dlzka); return h.istota < 0.93 || Math.abs(h.duta - 0.5) < 0.25 || (h.q0 !== undefined && Math.abs(h.q0 - Math.round(h.q0)) > 0.38) || (p && (Math.abs(h.zast - 0.5) < 0.3 || (h.zK != null && h.zK > 0.5 !== h.zR > 0.5))) || (dlzka[0] === "2" && h.nozicka < 0.8) || (dlzka[0] === "1" && h.nozicka > 0.2); };
+/** Predznamenanie jedného riadka: rozhoduje hlavne on sám, ostatné riadky strany len pri neistote (na jednej strane bývajú aj rôzne skladby). */
+export const toninaRiadka = (body, j, W = 0.1) => vyberToninu([body[j], ...body.filter((_, i) => i !== j).map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v * W])))]);
+
 const PRAH_CIARY = globalThis.PC ?? 0.6;
 /** Taktové čiary: zvislý ťah cez celú výšku všetkých osnov, pri ktorom nie je hlavička. */
 export function taktoveCiary(m, hl) {
@@ -132,7 +137,8 @@ export function precitajRiadok(v, m, hl, N, tonina) {
   const pridCiary = (x) => { while (ci < ciary.length && ciary[ci].x < x) { von.push({ ciara: ciary[ci].dvojita ? "doublebarline" : "barline", x: ciary[ci].x / m.k }); stav = {}; ci++; } };
   let recit = 0; for (const s of st) { pridCiary(s.x); const noty = s.h.map((h) => { const vyska = (h.os ? 26 : 38) - h.q, kl = `${h.os}/${vyska}`, z = N.Z ? hladajPosuvku(m, N.Z, h.x - 20, h.x - 8, h.y, 3) : { c: 0, p: 0 }, spolu = z.c ? (z.p + h.posuvka[z.c]) / 2 : 0;
       if (spolu > 0.55) stav[kl] = ["", "#", "b", ""][z.c]; const lift = stav[kl] ?? zakl(P[vyska % 7]), duta = h.duta > 0.5, r = h.recit > 0.5; if (r) recit++;
-      const dlzka = r ? (duta ? "0" : "x") : (duta ? (h.nozicka > 0.5 ? "2" : "1") : h.zast > 0.5 ? "8" : "4") + (h.bodka > 0.5 ? "." : ""); return { os: h.os, vyska, lift, dlzka, ...((h.istota < 0.8 || Math.abs(h.duta - 0.5) < 0.25) && { neiste: true }) }; });
-    von.push({ x: s.x / m.k, noty }); }
+      const dlzka = r ? (duta ? "0" : "x") : (duta ? (h.nozicka > 0.5 ? "2" : "1") : h.zast > 0.5 ? "8" : "4") + (h.bodka > 0.5 ? "." : ""); return { os: h.os, vyska, lift, dlzka, ...(neistaHlavicka(h, dlzka) && { neiste: true }) }; });
+    // v súzvuku s celou notou je dutá hlavička tiež celá: nožičku jej urobí susedná linka alebo pomocná čiara
+    if (noty.some((q) => q.dlzka === "1")) for (const q of noty) if (q.dlzka === "2") q.dlzka = "1"; von.push({ x: s.x / m.k, noty }); }
   pridCiary(1e9); return { stlpce: von, kluc: m.ciary.map((_, i) => i ? "F4" : "G2"), tonina, bezNoziciek: recit > 0, rytmus: false };
 }

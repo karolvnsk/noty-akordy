@@ -1,5 +1,5 @@
 // Spojí čítanie modelu (rytmus, poradie) s tým, čo je vidno v obraze (výšky, posuvky, recitačné noty).
-import { najdiHlavicky, maleNoty, posuvka } from "./hlavicky.js";
+import { najdiHlavicky, maleNoty, posuvka, zvislyKrizik } from "./hlavicky.js";
 const P = "CDEFGAB", KRIZIKY = "FCGDAEB", ZAKLAD = { G2: 38, G1: 40, F4: 26, F3: 28, F5: 24, C1: 36, C2: 34, C3: 32, C4: 30, C5: 28 }; // stupeň hornej čiary
 const stupen = (p) => +p[1] * 7 + P.indexOf(p[0]), nazov = (t) => P[t % 7] + Math.floor(t / 7);
 const jeNota = (s) => /^note/.test(s.rhythm) && /^[A-G]\d$/.test(s.pitch);
@@ -151,13 +151,13 @@ export function zluc(v, zn, symboly, ine = []) {
       const vlavo = q.h ? Math.min(q.h.x, ...noty.filter((z) => z.h && Math.abs(z.h.x - q.h.x) < s * 1.75 && z.os === q.os).map((z) => z.h.x)) : 0;
       const pri = q.h && hl.some((r) => r.recit && r.os === q.h.os && Math.abs(r.x - q.h.x) < s * (zalm ? 3 : 2.2)), vidno = q.h && !pri ? posuvka(v, { ...q.h, x: vlavo }) ?? posuvka(v, q.h) : null, zatv = q.h && zn.zatvorkyXY?.some((z) => Math.abs(z.y - q.h.y) < s * 0.8 && vlavo - z.x > s * 0.6 && vlavo - z.x < s * 3);
       let von = q.lift;
-      if (q.recit || q.h?.recit) von = q.h && [-0.35, 0, 0.5, 0.9].some((e) => posuvka(v, { ...q.h, x: q.h.x - s * e }, 2.2) === "#") ? "#" : doteraz; // čiarky recitačnej noty sa podobajú na krížik
+      if (q.recit || q.h?.recit) von = q.h && (zvislyKrizik(v, q.h) || [-0.35, 0, 0.5, 0.9].some((e) => posuvka(v, { ...q.h, x: q.h.x - s * e }, 2.2) === "#")) ? "#" : doteraz; // čiarky recitačnej noty sa podobajú na krížik
       else if (zatv) von = vidno === "#" ? "#" : vidno === "b" && q.lift === "b" ? "b" : ""; // v zátvorke býva len pripomenutie
-      else if (vidno === "N" || (q.odrazka && vidno)) von = "";
+      else if ((vidno === "N" && !(bezNoziciek && q.lift === "#")) || (q.odrazka && vidno)) von = "";
       else if (vidno === "#" && (q.bezK || !krizne.has(`${q.os}|${q.vyska}`))) von = zaklad === "b" ? "" : zaklad; // ani jedno čítanie krížik nevidí
       else if (vidno === "#") von = "#"; // béčko z obrazu samo nestačí, model ho musí vidieť tiež
       else if (q.lift === "b" && q.lift !== doteraz && vidno !== "b" && q.h) von = zaklad;
-      else if (q.lift === "#" && tonina < 0 && bezNoziciek && !vidno && q.h) von = doteraz;
+      else if (q.lift === "#" && bezNoziciek && !vidno && q.h && !zvislyKrizik(v, q.h)) von = doteraz;
       else if (!q.lift) von = vidno === "?" ? "" : doteraz; // odrážku musí byť vidno
       if (!bezNoziciek && !zatv && !q.recit) { const u = hlasPosuvky(c, q); // skladba s rytmom: čo zhodne vidia čítania, platí, aj keď značku v obraze nevieme určiť
         if (q.lift === "b" && von !== "b" && !(tonina >= 0 && "GDCF".includes(P[q.vyska % 7])) && vidno !== "N" && vidno !== "#" && u.n >= 2 && u.podiel("b") > 0.6) von = "b";
