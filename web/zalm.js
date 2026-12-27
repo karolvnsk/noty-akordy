@@ -46,12 +46,13 @@ export function znackyPodNoty(s) {
 function opravPodlaVersa(q, verse) {
   // slová recitované na dlhej note patria k nej, nie k ďalšej slabike
   const st = q.stlpce.filter((c) => c.noty); st.forEach((c, i) => { const p = st[i - 1]; if (!p || p.text || !p.noty.some((n) => n.dlzka === "0") || c.noty.some((n) => n.dlzka === "0") || !c.text?.r?.[0]) return; const m = /^((?:\d+\.\s)?.*\p{L}\S*)\s+(\S*\p{L}\S*)$/u.exec(c.text.r[0]); if (m) { p.text = { os: c.text.os, r: [m[1]] }; c.text.r[0] = m[2]; } });
+  const zac = q.stlpce.find((c) => c.text?.r?.[0]); if (zac) zac.text.r[0] = zac.text.r[0].replace(/^(?:R\.:|\p{L}|[^\p{L}\d„“"]{1,2})\s+(?=\d{1,2}\.\s?\S)/u, "").replace(/^(?:R\.:|\p{Ll})\s+(?=\p{L}{2})/u, (m) => m === "R.: " || /^\p{Lu}/u.test(zac.text.r[0].slice(m.length)) ? "" : m);
   const v = versPodNotami(q, verse); if (!v) return; const T = v.v.text, novy = new Map();
   v.m.forEach((p, i) => { const { c, i: k } = v.n[i]; let a = p; if (a < 0) { const l = v.m[i - 1], r = v.m[i + 1]; if (l >= 0 && r === l + 2) a = l + 1; } if (!novy.has(c)) novy.set(c, []); novy.get(c).push({ k, a }); });
   const pis = (z) => SPOL.test(z ?? ""), dalsie = v.m.map((_, i) => v.m.slice(i + 1).find((a) => a >= 0) ?? -1); let pred = -1, por = 0;
   for (const [c, zz] of novy) { const t = [...c.text.r[0]], von0 = t.map((z) => z); for (const { k, a } of zz) { const dal = dalsie[por++]; if (a < 0) { if (pred >= 0 && !pis(T[pred + 1]) || (dal >= 0 && dal === pred + 1)) von0[k] = ""; continue; } // písmeno navyše
-      const med = pred >= 0 ? T.slice(pred + 1, a) : ""; if (med && k > 0 && pis(t[k - 1])) { if (/\s/.test(med) && !SPOL.test(med)) von0[k - 1] += med.replace(/[_*+]/g, "").replace(/\s+/g, " "); else if (/^\p{L}{1,2}$/u.test(med)) von0[k - 1] += med; }
-      if (pis(T[a])) von0[k] = T[a]; pred = a; } const t2 = von0;
+      const med = pred >= 0 ? T.slice(pred + 1, a) : ""; if (med && k > 0 && pis(t[k - 1])) { if (/\s/.test(med) && !SPOL.test(med)) von0[k - 1] += med.replace(/[_*+]/g, "").replace(/\s+/g, " "); else if (/^\p{L}{1,2}$/u.test(med)) von0[k - 1] += med; } else if (k === 0 && pred >= 0) { const m = /(?:^|[^\p{L}])(\p{L}{1,2})$/u.exec(med); if (m) von0[k] = m[1] + von0[k]; }
+      if (pis(T[a])) von0[k] = von0[k].slice(0, -1) + T[a]; pred = a; } const t2 = von0;
     // číslica uprostred slova je zle prečítaná spojovník alebo písmeno
     let von = t2.join(""); if (!/[-\p{L}]$/u.test(von)) { const po = /^[,;:.!?“”"’‘]+/.exec(T.slice(pred + 1)); von = von.replace(/[^\p{L}\s]+$/u, "") + (po ? po[0] : /^\p{L}/u.test(T.slice(pred + 1)) ? "-" : ""); } else if (/\p{L}$/u.test(von)) { const po = /^[,;:.!?“”"’‘]+/.exec(T.slice(pred + 1)); if (po) von += po[0]; else if (/^\p{L}/u.test(T.slice(pred + 1))) von += "-"; }
     c.text.r[0] = von.replace(/(\p{L})\d(\p{L})/gu, "$1$2").replace(/^(?:R\.:|[A-Z]?\d+\.)\s*/, ""); }
@@ -70,11 +71,11 @@ export function naSlabiky(v) {
 /** Nápev bez nožičiek: má celé alebo recitačné noty a nijaké osminové ani polové. */
 const jeNapev = (q) => { const d = q.stlpce.flatMap((c) => c.noty ?? []).filter((n) => !n.pomlcka).map((n) => n.dlzka); return d.some((z) => /^(x|0|1)/.test(z)) && !d.some((z) => /^(8|16|2)|\.$/.test(z)); };
 /** Časté chyby pri čítaní veľkej kurzívy v nadpise. */
-const opravNadpis = (t) => t.replace(/(?<!\p{L})S ?V ?[AÄ] ?T ?(?=(?:EJ|ÉHO|EHO|Ý|Á|Í|ÝCH)(?!\p{L}))/gu, "SVÄT").replace(/(^|\s)(rok|roku|v roku) Á(?!\p{L})/giu, "$1$2 A");
+const opravNadpis = (t) => t.replace(/(?<!\p{L})S ?V ?[AÄ] ?T ?(?=(?:EJ|ÉHO|EHO|Ý|Á|Í|ÝCH)(?!\p{L}))/gu, "SVÄT").replace(/(^|\s)(rok|roku|v roku) Á(?!\p{L})/giu, "$1$2 A").replace(/(^|\s)(rok|roku|v roku) Č(?!\p{L})/giu, "$1$2 C").replace(/(\d\. )(Jan|Feb|Mar|Apr|Máj|Jún|Júl|Aug|Sep|Okt|Nov|Dec)(?=\p{Ll})/gu, (_, a, b) => a + b.toLowerCase()).replace(/(?<=\p{Lu}{2})VEHO(?!\p{L})/gu, "VÉHO");
 export function zlozZalm(vysledky) {
   const von = { sekcie: [], verse: [], hlava: { nad: "", titul: "", pod: "" }, cislo: "", man: false, aleluja: "", zdroj: "", poznamka: "", neiste: [] }; let cislo = 0;
   vysledky.forEach((r, st) => {
-    const o = r.ozdoba ?? { verse: [], hlava: [], podNotami: [], neiste: [] }, moje = r.sekcie.map((q, i) => ({ ...q, zalm: true, bezNoziciek: q.bezNoziciek || (i > 0 && jeNapev(q)), strana: st, typ: r.bok?.[i] ? "dodatok" : i === 0 && !q.bezNoziciek ? "refren" : "napev" })); const verse = o.verse.filter((q) => /^\d/.test(q.text) || (q.text.length > 14 && !o.verse.some((z) => /^\d/.test(z.text)))).map((v) => ({ ...v, zn: v.zn ?? [], neiste: v.neiste ?? [] }));
+    const o = r.ozdoba ?? { verse: [], hlava: [], podNotami: [], neiste: [] }, moje = r.sekcie.map((q, i) => ({ ...q, zalm: true, bezNoziciek: q.bezNoziciek || (i > 0 && jeNapev(q)), strana: st, typ: r.bok?.[i] ? "dodatok" : i === 0 && (!q.bezNoziciek || !/^\d/.test(q.stlpce.find((c) => c.text?.r?.[0])?.text.r[0] ?? "1")) ? "refren" : "napev" })); const verse = o.verse.filter((q) => /^\d/.test(q.text) || (q.text.length > 14 && !o.verse.some((z) => /^\d/.test(z.text)))).map((v) => ({ ...v, zn: v.zn ?? [], neiste: v.neiste ?? [] }));
     // za „— R.“ verš končí, zvyšok riadka je cudzí text
     for (const v of verse) { const m = /— ?[_\s]*R\.(?!\p{L})/u.exec(v.text); if (!m || m.index < 10) continue; const t = v.text.slice(0, m.index) + "— R."; v.zn = v.zn.filter((q) => q.po <= m.index); v.neiste = v.neiste.filter(([, b]) => b <= m.index); v.text = t; }
     for (const v of verse) v.zn = naSlabiky(v); for (const q of moje) { for (const c of q.stlpce) if (c.text?.r?.[0]) c.text.r[0] = c.text.r[0].replace(/0(?=\p{L})|(?<=\p{L})0/gu, "o").replace(/([^.])\.\.$/, "$1."); if (q.typ === "refren") rozlozSlabiky(q); else opravPodlaVersa(q, verse); }
@@ -84,6 +85,8 @@ export function zlozZalm(vysledky) {
     von.sekcie.push(...moje); von.verse.push(...verse); for (const k of ["cislo", "aleluja", "zdroj", "poznamka"]) if (!von[k] && o[k]) von[k] = o[k]; von.man ||= !!o.man; von.neiste.push(...(o.neiste ?? []));
     if (!von.hlava.titul && o.hlava?.length) { const velke = (t) => { const p = t.replace(/\P{L}/gu, ""); return p.length > 2 && p === p.toUpperCase(); }, a = o.hlava.findIndex((l) => velke(l.t)); let b = a; while (b >= 0 && b < o.hlava.length && velke(o.hlava[b].t)) b++; const sp = (l) => opravNadpis(l.map((q) => q.t).join(" ")); von.hlava = a < 0 ? { nad: "", titul: sp(o.hlava), pod: "" } : { nad: sp(o.hlava.slice(0, a)), titul: sp(o.hlava.slice(a, b)).replace(/^[Il]\. (?=\p{Lu})/u, "1. "), pod: sp(o.hlava.slice(b)) }; }
   });
+  // verše vytlačené len pod notami majú čísla pred prvým veršom v texte
+  { const prvy = Math.min(...von.verse.map((v) => +(/^(\d+)\./.exec(v.text)?.[1] ?? 99))), nap = von.sekcie.filter((q) => q.typ === "napev"), zac = (q) => q.stlpce.find((c) => c.text?.r?.[0])?.text; if (prvy === nap.length + 1) nap.forEach((q, i) => { const t = zac(q); if (t && !/^\d/.test(t.r[0])) t.r[0] = `${i + 1}. ${t.r[0]}`; }); }
   von.zdroj = von.zdroj.replace(/\n+/g, "; "); von.poznamka = von.poznamka.replace(/\n/g, " "); von.neiste = [...new Set(von.neiste)]; const nav = von.verse.map((v) => +(/^(\d+)\./.exec(v.text)?.[1] ?? 0)); von.verse = von.verse.filter((v, i) => !nav[i] || nav.indexOf(nav[i]) === i);
   // čo nesedí s bežnou stavbou žalmu, sa označí na kontrolu: verš bez hviezdičky alebo s dvomi, useknutý či rozhádzaný nadpis
   for (const v of von.verse) { const n = v.text.split("*").length - 1; if (n !== 1 && v.text.length > 20 && !v.neiste.some(([a, b]) => a === 0 && b === v.text.length)) v.neiste.push([0, v.text.length]); }

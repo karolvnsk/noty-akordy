@@ -8,7 +8,7 @@ import { osnovaSloh, pasMedzi, pasSloh, pasyTextu, priradText } from "./text-not
 import { spojSustavy, zlozSustavu } from "./partitura.js";
 import { doplnZalm } from "./zalm-noty.js";
 import { hlavneOsnovy, kusyStrany } from "./zalm-strana.js";
-import { SIRKA, VYSKA, bodyToniny, hlavicky, nacitajVahy, precitajRiadok, vyberToninu, zmensi } from "./rukopis.js";
+import { SIRKA, VYSKA, bodyToniny, hlavicky, nacitajVahy, precitajRiadok, toninaRiadka, zmensi } from "./rukopis.js";
 
 /** Oblúčiky a krátke predely riadka i. Predel sa zapíše k vrchnej note pred ním, pokiaľ tam už nie je taktová čiara. */
 function znackyZObrazu(v, z, i) {
@@ -34,7 +34,7 @@ const PRACA = {
     const r = await fetch(new URL("./rukopis.bin", import.meta.url)); if (!r.ok) throw new Error("chýba súbor na čítanie rukopisu"); const N = nacitajVahy(await r.arrayBuffer());
     const n = narovnaj(vyrovnaj(await sivy(obrazok))); n.osnovy = neprazdne(n.obr, n.osnovy); const casti = zoskup(n.obr, n.osnovy).flatMap((s, i) => s.map((c) => ({ i, osnov: c.length, okraj: c[0].x1 >= n.obr.w - 6, v: vystrihni(n.obr, c, n.osnovy, SIRKA, VYSKA) })));
     casti.forEach((c, j) => { self.postMessage({ druh: "postup", n: j + 1, spolu: casti.length }); c.m = zmensi(c.v); c.h = hlavicky(c.m, N.H); }); const plne = casti.filter((c) => c.h.length > 1); if (!plne.length) return { sekcie: [], uhol: n.uhol };
-    const t = vyberToninu(plne.map((c) => bodyToniny(c.m, N.Z))), sustavy = []; for (const c of plne) (sustavy[c.i] ??= []).push({ ...precitajRiadok(c.v, c.m, c.h, N, t), osnov: c.osnov, okraj: c.okraj, x0: c.v.x0, k: c.v.k, s: c.v.s });
+    const body = plne.map((c) => bodyToniny(c.m, N.Z)), sustavy = []; plne.forEach((c, j) => (sustavy[c.i] ??= []).push({ ...precitajRiadok(c.v, c.m, c.h, N, toninaRiadka(body, j)), osnov: c.osnov, okraj: c.okraj, x0: c.v.x0, k: c.v.k, s: c.v.s }));
     return { sekcie: doSkladby(spojSustavy(sustavy.filter(Boolean).map((c) => { const s = zlozSustavu(c); for (const q of s.stlpce) delete q.x; return s; }))), uhol: n.uhol };
   },
   /** Fotka -> výrezy jednotlivých riadkov. Malý obrázok zväčší, obrovskú fotku zmenší. */

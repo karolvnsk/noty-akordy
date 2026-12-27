@@ -115,10 +115,12 @@ const mimoCiar = (o, q, x0, x1, P = 215) => { let n = 0; const T = q.s * 0.2; fo
 /** Otočí stranu tak, aby osnovy išli zľava doprava. Vráti { obr, osnovy, uhol }. */
 export function narovnaj(o) {
   let obr = o, osnovy = najdiOsnovy(o), uhol = 0; const b = otoc90(o), ob = najdiOsnovy(b);
-  if (dlzka(ob) / b.w > dlzka(osnovy) / o.w * 1.2) { obr = b; osnovy = ob; uhol = 90; }
-  if (!osnovy.length) return { obr: o, osnovy, uhol: 0 };
   // kľúč a predznamenanie sú vždy na začiatku, na konci je len čiara; samotné čiary osnovy sa nerátajú, na jednej strane fotky bývajú hrubšie
-  const vpred = (o, v) => v.reduce((a, q) => a + Math.max(-3, Math.min(3, mimoCiar(o, q, q.x0 - q.s * 3, q.x0 + q.s * 5) - mimoCiar(o, q, q.x1 - q.s * 5, q.x1 + q.s * 3))), 0), h = vpred(obr, osnovy);
+  const vpred = (o, v) => v.reduce((a, q) => a + Math.max(-3, Math.min(3, mimoCiar(o, q, q.x0 - q.s * 3, q.x0 + q.s * 5) - mimoCiar(o, q, q.x1 - q.s * 5, q.x1 + q.s * 3))), 0);
+  const A = dlzka(ob) / b.w, B = dlzka(osnovy) / o.w, sporne = Math.min(A, B) > Math.max(A, B) * 0.6; // na štvorčekovom papieri vyzerajú ako osnovy aj zvislé linky, tie však nemajú kľúče
+  if (sporne ? Math.abs(vpred(b, ob)) > Math.abs(vpred(o, osnovy)) : A > B * 1.2) { obr = b; osnovy = ob; uhol = 90; }
+  if (!osnovy.length) return { obr: o, osnovy, uhol: 0 };
+  const h = vpred(obr, osnovy);
   if (h < 0) { const o2 = otoc180(obr), v2 = najdiOsnovy(o2); if (vpred(o2, v2) > h) { obr = o2; osnovy = v2; uhol += 180; } } // pri tesnom orezaní môže vyjsť záporne oboje, vtedy platí lepšie
   return { obr, osnovy, uhol };
 }
