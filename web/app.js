@@ -232,17 +232,21 @@ $("do-nie").onclick = () => $("d-otazka").close(); $("do-ano").onclick = async (
 let adresaSuboru = null, adresaNahladu = null;
 function ponukniSubor(blob, meno, titul, obr) {
   const f = new File([blob], meno, { type: blob.type }); for (const u of [adresaSuboru, adresaNahladu]) if (u) URL.revokeObjectURL(u); adresaSuboru = URL.createObjectURL(blob); adresaNahladu = obr ? URL.createObjectURL(obr) : null;
-  $("ds-titul").textContent = titul; $("ds-nahlad").hidden = !obr; if (obr) $("ds-nahlad").src = adresaNahladu; const vie = !!navigator.canShare?.({ files: [f] }); $("ds-zdielat").hidden = !vie; $("ds-stiahnut").classList.toggle("vedl", vie); $("ds-stiahnut").href = adresaSuboru; $("ds-stiahnut").download = meno;
-  $("ds-zdielat").onclick = async () => { try { await navigator.share({ files: [f] }); } catch (x) { if (x.name !== "AbortError") $("ds-titul").textContent = "Zdieľanie sa nepodarilo, skús Stiahnuť."; } }; $("d-subor").showModal();
+  $("ds-smer").hidden = true; $("ds-titul").textContent = titul; $("ds-nahlad").hidden = !obr; if (obr) $("ds-nahlad").src = adresaNahladu; const vie = !!navigator.canShare?.({ files: [f] }); $("ds-zdielat").hidden = !vie; $("ds-stiahnut").classList.toggle("vedl", vie); $("ds-stiahnut").href = adresaSuboru; $("ds-stiahnut").download = meno;
+  $("ds-zdielat").onclick = async () => { try { await navigator.share({ files: [f] }); } catch (x) { if (x.name !== "AbortError") $("ds-titul").textContent = "Zdieľanie sa nepodarilo, skús Stiahnuť."; } }; if (!$("d-subor").open) $("d-subor").showModal();
 }
 $("ds-zavri").onclick = () => $("d-subor").close();
-$("pdf").onclick = async () => {
-  $("pdf").disabled = true; try { await ulozTeraz(); const d = kvinty(), nazov = skladba.nazov.trim() || "Skladba", v = await vytvorPdf(nazov, skladba.riadky.map((r) => ({ text: r.text, akordy: r.akordy.map((a) => ({ poz: a.poz, nazov: nazovAkordu(a, d) })) })));
-    ponukniSubor(v.blob, nazov.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) + ".pdf", `PDF je hotové (${v.stran === 1 ? "1 strana" : v.stran < 5 ? `${v.stran} strany` : `${v.stran} strán`})`, v.nahlad); }
-  catch (x) { hlas(`PDF sa nepodarilo vytvoriť: ${x?.message ?? x}`, true); } finally { $("pdf").disabled = false; }
-};
 const suborove = () => skladba.nazov.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "Skladba";
-$("n-pdf").onclick = async () => { $("n-pdf").disabled = true; try { await ulozTeraz(); const v = await notyPdf(skladba); ponukniSubor(v.blob, suborove() + ".pdf", `PDF je hotové (${v.stran === 1 ? "1 strana" : v.stran < 5 ? `${v.stran} strany` : `${v.stran} strán`})`, v.nahlad); } catch (x) { hlas(`PDF sa nepodarilo vytvoriť: ${x?.message ?? x}`, true); } finally { $("n-pdf").disabled = false; } };
+// PDF sa dá prepnúť na výšku alebo na šírku. Voľba sa pamätá pri každej skladbe.
+const strana = (n) => (n === 1 ? "1 strana" : n < 5 ? `${n} strany` : `${n} strán`), smery = [...document.querySelectorAll("#ds-smer button")];
+async function ponukniPdf(tl) {
+  const zamkni = (z) => [tl, ...smery, $("ds-zdielat")].forEach((b) => (b.disabled = z)); zamkni(true);
+  try {
+    await ulozTeraz(); const noty = skladba.druh === "noty", d = noty ? 0 : kvinty(), v = noty ? await notyPdf(skladba) : await vytvorPdf(skladba.nazov.trim() || "Skladba", skladba.riadky.map((r) => ({ text: r.text, akordy: r.akordy.map((a) => ({ poz: a.poz, nazov: nazovAkordu(a, d) })) })), skladba.nasirku);
+    ponukniSubor(v.blob, suborove() + ".pdf", `PDF je hotové (${strana(v.stran)})`, v.nahlad); $("ds-smer").hidden = false; for (const b of smery) { b.setAttribute("aria-pressed", !!b.dataset.sirka === !!skladba.nasirku); b.onclick = () => { if (!!b.dataset.sirka === !!skladba.nasirku) return; skladba.nasirku = !!b.dataset.sirka; $("ds-titul").textContent = "Pripravujem PDF…"; return ponukniPdf(tl); }; }
+  } catch (x) { if ($("d-subor").open) $("d-subor").close(); hlas(`PDF sa nepodarilo vytvoriť: ${x?.message ?? x}`, true); } finally { zamkni(false); }
+}
+$("pdf").onclick = () => ponukniPdf($("pdf")); $("n-pdf").onclick = () => ponukniPdf($("n-pdf"));
 $("n-xml").onclick = () => ponukniSubor(musicXml(skladba), suborove() + ".musicxml", "Súbor MusicXML je pripravený");
 $("zaloha").onclick = async () => ponukniSubor(await sklad.zaloha(), `noty-akordy-zaloha-${new Date().toISOString().slice(0, 10)}.json`, "Záloha je pripravená");
 $("f-obnova").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { const n = await sklad.obnov(f); await uvod(); hlas(`Obnovené skladby: ${n}`); } catch { hlas("Tento súbor nie je záloha z tejto aplikácie.", true); } };

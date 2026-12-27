@@ -1,7 +1,7 @@
 // Obrazovka NOTY: čítanie, zobrazenie, transpozícia, opravy, PDF a MusicXML.
 import { precitaj, precitajRukou } from "./citacka.js";
 import { doXml, menoNoty, podozrive, posunKvint, posunNotu, presunNotu, presunText, spojSustavy, takty, trvanie, zToniny } from "./partitura.js";
-import { H as PH, W as PW, OKRAJ, zlozPdf } from "./pdf.js";
+import { OKRAJ, rozmer, zlozPdf } from "./pdf.js";
 import { bezOpakovania, opravInterpunkciu } from "./text-not.js";
 import { zmensi } from "./obraz.js";
 const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
@@ -145,7 +145,7 @@ let sirkaTeraz = 0; new ResizeObserver(() => { const w = $("n-noty").clientWidth
 export const musicXml = (s) => new Blob([doXml(s.sekcie, { posun: s.posun, nazov: s.nazov.trim() || "Skladba" })], { type: "application/vnd.recordare.musicxml+xml" });
 /** Noty na strany A4. Strana sa láme len medzi riadkami nôt. */
 export async function notyPdf(s) {
-  const sirka = PW - 2 * OKRAJ, p = Object.assign(document.createElement("canvas"), { width: PW, height: PH }), c = p.getContext("2d"), obrazky = [], nazov = s.nazov.trim() || "Skladba", box = Object.assign(document.createElement("div"), { className: "meranie" }); box.style.width = sirka + "px"; document.body.append(box);
+  const { W: PW, H: PH } = rozmer(s.nasirku), sirka = PW - 2 * OKRAJ, p = Object.assign(document.createElement("canvas"), { width: PW, height: PH }), c = p.getContext("2d"), obrazky = [], nazov = s.nazov.trim() || "Skladba", box = Object.assign(document.createElement("div"), { className: "meranie" }); box.style.width = sirka + "px"; document.body.append(box);
   const nova = () => { c.fillStyle = "#fff"; c.fillRect(0, 0, PW, PH); }, uloz = async () => obrazky.push(await new Promise((ok) => p.toBlob(ok, "image/jpeg", 0.92))); nova(); let y = OKRAJ;
   c.fillStyle = "#111"; c.font = "700 54px Arial, sans-serif"; c.textBaseline = "top"; let r = ""; for (const w of [...nazov.split(/\s+/), null]) { if (w === null || (r && c.measureText(r + " " + w).width > sirka)) { c.fillText(r, OKRAJ, y); y += 64; r = w ?? ""; } else r += (r ? " " : "") + w; } y += 20; let prazdna = true;
   try {
@@ -158,6 +158,6 @@ export async function notyPdf(s) {
     const V = 34, R = V * 1.35; let nove = true; c.fillStyle = "#111"; c.textBaseline = "top"; c.font = `400 ${V}px Arial, sans-serif`;
     for (const t of (s.slohy ?? "").split("\n")) { if (!t.trim()) { y += R * 0.5; continue; } if (nove) { y += 20; nove = false; } const m = /^\s*(\d{1,2}\.)\s+/.exec(t), od = m ? 62 : 0, riadky = []; let r = ""; for (const w of t.slice(m?.[0].length ?? 0).trim().split(/\s+/)) { if (r && c.measureText(r + " " + w).width > sirka - od) { riadky.push(r); r = w; } else r += (r ? " " : "") + w; } riadky.push(r);
       if (y + riadky.length * R > PH - OKRAJ && !prazdna) { await uloz(); nova(); y = OKRAJ; c.fillStyle = "#111"; } if (m) c.fillText(m[1], OKRAJ, y); for (const q of riadky) { if (y + R > PH - OKRAJ) { await uloz(); nova(); y = OKRAJ; c.fillStyle = "#111"; } c.fillText(q, OKRAJ + od, y); y += R; } y += R * 0.35; prazdna = false; }
-    await uloz(); return { blob: await zlozPdf(nazov, obrazky), stran: obrazky.length, nahlad: obrazky[0] };
+    await uloz(); return { blob: await zlozPdf(nazov, obrazky, s.nasirku), stran: obrazky.length, nahlad: obrazky[0] };
   } finally { box.remove(); p.width = p.height = 0; }
 }
