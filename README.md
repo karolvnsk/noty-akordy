@@ -4,6 +4,7 @@ Webová aplikácia pre telefón: odfotíš skladbu, prečíta sa priamo v prehli
 
 - **Akordy:** čítanie cez Tesseract.js, slovenský (H, B) aj anglický zápis, transpozícia, opravy, uložené skladby, PDF.
 - **Posielanie (nepovinné):** kto dostane prístupový kód a súhlasí, tomu sa fotky, výsledky a opravy uložia na Google Drive správcu. Prijíma ich skript v priečinku `drive`, ktorý si správca nasadí vo vlastnom účte.
+- **Spevník:** hotové prepisy žalmov sa vložia zo súkromného súboru, transponujú sa bez čítania z fotky. Aplikácia ani tento repozitár žiadne žalmy neobsahujú.
 - **Noty:** všetky hlasy v oboch osnovách, žalmy s recitačnými notami, transpozícia, text piesne pod notami, opravy nôt aj textu, PDF a MusicXML.
 
 Čítanie nôt stojí na [homr](https://github.com/liebharc/homr) a [homr-web](https://github.com/jymen/homr-web), preto má celá aplikácia licenciu **AGPL-3.0** (súbor LICENSE).
