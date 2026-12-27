@@ -13,8 +13,9 @@
   <label class="velke tretie"><input type="file" id="f-rukou" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY PÍSANÉ RUKOU</b><small>Ceruzkou alebo perom, bez textu piesne</small></span></label>
   <h2>Uložené skladby</h2><ul id="zoznam"></ul><p id="prazdne">Zatiaľ tu nič nie je. Prečítaná skladba sa uloží sama.</p>
   <div class="dvojica"><button id="zaloha" class="vedl">Zálohovať</button><label class="tl vedl"><input type="file" id="f-obnova" accept=".json,application/json"><span>Obnoviť zálohu</span></label></div>
+  <button id="zber" class="vedl">Posielanie skladieb</button>
   <button id="zabudni" class="zmazat" hidden>Zabudnúť naučené písmo</button>
-  <p><small>Fotky a skladby ostávajú v telefóne. Prvé čítanie akordov stiahne asi 6 MB, prvé čítanie nôt asi 125 MB. <a href="https://github.com/karolvnsk/noty-akordy">Zdrojový kód</a> má licenciu AGPL-3.0. Používa <a href="https://github.com/liebharc/homr">homr</a>, <a href="https://github.com/jymen/homr-web">homr-web</a>, Tesseract.js a PDF.js (Apache 2.0), ONNX Runtime (MIT) a <a href="https://www.verovio.org">Verovio</a> (LGPL-3.0).</small></p>
+  <p><small>Fotky a skladby ostávajú v telefóne, kým si nezapneš posielanie. Prvé čítanie akordov stiahne asi 6 MB, prvé čítanie nôt asi 125 MB. <a href="https://github.com/karolvnsk/noty-akordy">Zdrojový kód</a> má licenciu AGPL-3.0. Používa <a href="https://github.com/liebharc/homr">homr</a>, <a href="https://github.com/jymen/homr-web">homr-web</a>, Tesseract.js a PDF.js (Apache 2.0), ONNX Runtime (MIT) a <a href="https://www.verovio.org">Verovio</a> (LGPL-3.0).</small></p>
 </main>
 
 <main id="o-strany" hidden><p id="s-rada"></p><div id="s-lista" class="dvojica"><button id="s-vsetky" class="vedl">Vybrať všetky</button><button id="s-citaj">Prečítať</button></div><div id="s-nahlady"></div></main>
@@ -34,6 +35,7 @@
     <div id="originalB" class="box" hidden></div>
     <p id="rada"><small>Ťukni na akord a oprav ho. Ťukni na slabiku a pridaj nad ňu akord alebo oprav text. <span class="neisty">Červené</span> akordy skontroluj podľa fotky.</small></p>
     <div id="text"></div>
+    <div id="zber-box" class="box zber" hidden><button id="zber-ok">Hotovo, skontrolované</button><small id="zber-stav" role="status"></small></div>
     <button id="zmazat" class="zmazat">Zmazať skladbu</button>
   </div>
 </main>
@@ -48,6 +50,7 @@
     </div>
     <p><small id="n-rada"></small></p><div id="n-noty"></div>
     <label id="n-slohyL"><span>Ďalšie slohy, každá na nový riadok</span><textarea id="n-slohy" rows="2" spellcheck="false"></textarea></label>
+    <div id="n-zber-box" class="box zber" hidden><button id="n-zber-ok">Hotovo, skontrolované</button><small id="n-zber-stav" role="status"></small></div>
     <button id="n-zmazat" class="zmazat">Zmazať skladbu</button>
   </div>
   <div id="n-uprava" role="group" aria-label="Oprava noty" hidden>
@@ -71,5 +74,10 @@
 <dialog id="d-riadok"><form method="dialog"><h2>Text riadka</h2><textarea id="dr-vstup" rows="3" aria-label="Text riadka"></textarea>
   <button type="submit">Hotovo</button><button type="button" class="vedl" id="dr-akordy">Toto sú akordy</button><button type="button" class="vedl" id="dr-pridaj">Pridať riadok pod</button><button type="button" class="zmazat" id="dr-zmaz">Zmazať riadok</button><button type="button" class="vedl" id="dr-zrus">Zrušiť</button></form></dialog>
 <dialog id="d-subor"><h2 id="ds-titul"></h2><div id="ds-smer" class="dvojica" role="group" aria-label="Otočenie strany" hidden><button class="vedl">Na výšku</button><button class="vedl" data-sirka="1">Na šírku</button></div><img id="ds-nahlad" alt="Náhľad prvej strany"><button id="ds-zdielat">Uložiť alebo poslať</button><a id="ds-stiahnut" class="tl">Stiahnuť</a><button id="ds-zavri" class="vedl">Zavrieť</button></dialog>
+<dialog id="d-zber"><h2>Posielanie skladieb</h2>
+  <form id="dz-form"><div id="dz-vyp"><p>Po zapnutí sa každá nová fotka, prečítaná skladba a jej opravy uložia na súkromný Google Drive správcu aplikácie. Slúžia na hľadanie chýb a učenie aplikácie, pri kontrole ich môže spracovať aj AI.</p><p>Kedykoľvek to môžeš vypnúť. Čo je už odoslané, zmaže na požiadanie správca.</p>
+    <label>Tvoje meno<input id="dz-meno" autocomplete="given-name" maxlength="30" required></label><label>Prístupový kód<input id="dz-kod" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" required></label>
+    <label class="suhlas"><input type="checkbox" id="dz-suhlas"> Súhlasím s odosielaním</label><p id="dz-chyba" class="chyba" role="alert"></p><button type="submit" id="dz-ok">Zapnúť</button></div></form>
+  <div id="dz-zap" hidden><p>Zapnuté, posiela sa pod menom <b id="dz-kto"></b>.</p><p id="dz-stav" role="status"></p><button id="dz-vypnut" class="zmazat">Vypnúť posielanie</button></div><button id="dz-zavri" class="vedl">Zavrieť</button></dialog>
 <dialog id="d-otazka"><h2 id="do-text"></h2><button id="do-ano" class="zmazat plne">Zmazať</button><button id="do-nie" class="vedl">Zrušiť</button></dialog>
 <script type="module" src="app.js"></script></body></html>
