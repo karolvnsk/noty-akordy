@@ -43,6 +43,17 @@ export async function vymazSpevnik() { await rob("zalmy", "readwrite", (o) => o.
 export const uprava = async (id) => (await rob("tlac", "readonly", (o) => o.get(id))) ?? { id, posun: 0, nasirku: true };
 export const ulozUpravu = (t) => rob("tlac", "readwrite", (o) => o.put(t));
 
+/** Priečinky spevníka. Kam strana patrí, hovorí jej označenie, preto sa dá triediť aj to, čo ešte nie je stiahnuté. */
+export const PRIECINKY = [{ id: "zalmy", nazov: "Žalmy", popis: "Refrén, nápev a verše", hladaj: "Číslo žalmu, strana alebo názov" }, { id: "aleluja", nazov: "Aleluja", popis: "Aleluja a verše pred evanjeliom", hladaj: "Nedeľa, sviatok alebo strana" }, { id: "sekvencie", nazov: "Sekvencie", popis: "Sekvencie na slávnosti", hladaj: "Názov alebo strana" }];
+export const priecinok = (z) => ({ aleluja: "aleluja", sekvencia: "sekvencie" })[/-(aleluja|sekvencia)(?=-|$)/.exec(z.id)?.[1]] ?? "zalmy";
+/** Skladba na viacerých stranách má označenia „…-cast1“, „…-cast2“. Jej časti majú spoločnú tóninu. */
+export const celok = (id) => id.replace(/-cast\d+$/, "");
+export const casti = (zoznam, z) => { const c = zoznam.filter((x) => celok(x.id) === celok(z.id)); return c.length > 1 ? c : []; };
+/** Názov strany a zvlášť nedele, na ktoré sú verše (len pri Aleluja): „Aleluja I – 1. nedeľa“. */
+export const meno = (z) => { const i = priecinok(z) === "aleluja" ? z.nazov.indexOf(" – ") : -1; return i < 0 ? [z.nazov, ""] : [z.nazov.slice(0, i), z.nazov.slice(i + 3)]; };
+/** Má strana noty, alebo je na nej len text? */
+export const maNoty = (z) => z.original.sekcie.length > 0;
+
 const bezDiakritiky = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** Číslo žalmu a strana v pôvodnom spevníku, napríklad „Ž 128 · strana 21“. */
 export const kdeJe = (z) => [z.original.cislo, z.zdroj?.strana && `strana ${z.zdroj.strana}`].filter(Boolean).join(" · ");
@@ -60,4 +71,4 @@ export function popisPosunu(original, posun) { const n = Math.abs(posun); return
 /** Ponuka tónin: originál a najbližšie posuny nadol aj nahor, každá tónina raz. */
 export const toniny = (original) => Array.from({ length: 12 }, (_, i) => i - 5).map((posun) => ({ posun, nazov: nazovToniny(original, posun) }));
 /** Kópia na zobrazenie a tlač. Originál ostane nedotknutý. */
-export function pohlad(z, t) { const o = structuredClone(z.original); for (const q of o.sekcie) q.spevnik = true; return { ...o, druh: "zalm", id: z.id, nazov: `${z.nazov}, ${nazovToniny(z.original, t.posun)}`, posun: t.posun, nasirku: t.nasirku, spodok: popisPosunu(z.original, t.posun), fotky: [], ...(z.vrstvy && { vrstvy: z.vrstvy }) }; }
+export function pohlad(z, t) { const o = structuredClone(z.original); for (const q of o.sekcie) q.spevnik = true; return { ...o, druh: "zalm", id: z.id, nazov: maNoty(z) ? `${meno(z)[0]}, ${nazovToniny(z.original, t.posun)}` : meno(z)[0], posun: t.posun, nasirku: t.nasirku, spodok: maNoty(z) ? popisPosunu(z.original, t.posun) : "", fotky: [], ...(z.vrstvy && { vrstvy: z.vrstvy }) }; }

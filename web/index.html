@@ -12,7 +12,7 @@
   <label class="velke druhe"><input type="file" id="f-noty" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY</b><small>Odfotiť, vybrať fotky alebo PDF</small></span></label>
   <label class="velke stvrte"><input type="file" id="f-zalmy" accept="image/*,.pdf,application/pdf" multiple><span><b>ŽALMY</b><small>Refrén, nápev a verše so značkami</small></span></label>
   <label class="velke tretie"><input type="file" id="f-rukou" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY PÍSANÉ RUKOU</b><small>Ceruzkou alebo perom, bez textu piesne</small></span></label>
-  <button id="sp-otvor" class="velke piate"><b>SPEVNÍK</b><small>Prepísané žalmy, transpozícia bez fotenia</small></button>
+  <button id="sp-otvor" class="velke piate"><b>SPEVNÍK</b><small>Žalmy, Aleluja a sekvencie, transpozícia bez fotenia</small></button>
   <h2>Uložené skladby</h2><ul id="zoznam"></ul><p id="prazdne">Zatiaľ tu nič nie je. Prečítaná skladba sa uloží sama.</p>
   <div class="dvojica"><button id="zaloha" class="vedl">Zálohovať</button><label class="tl vedl"><input type="file" id="f-obnova" accept=".json,application/json"><span>Obnoviť zálohu</span></label></div>
   <button id="zber" class="vedl">Prihlásiť sa</button>
@@ -22,20 +22,24 @@
 
 <main id="o-spevnik" hidden>
   <p id="sp-drive" role="status"><small></small></p>
+  <div id="sp-priecinky"></div>
   <button id="sp-vsetky" hidden></button>
   <input id="sp-hladaj" type="search" aria-label="Hľadať v spevníku" placeholder="Číslo žalmu, strana alebo názov" autocomplete="off" enterkeyhint="search">
-  <p id="sp-nic" hidden>Nič som nenašiel. Skús číslo žalmu, napríklad „128“, alebo stranu, napríklad „strana 21“.</p>
+  <p id="sp-nic" hidden>Nič som nenašiel. Skús číslo žalmu, napríklad „128“, stranu, napríklad „strana 21“, alebo slovo z názvu.</p>
   <ul id="sp-zoznam" class="zoznam"></ul>
-  <p id="sp-prazdne" hidden>Spevník je zatiaľ prázdny.</p>
-  <label class="tl vedl"><input type="file" id="f-spevnik" accept=".json,application/json" multiple><span>Vložiť súbor so žalmami</span></label>
-  <p><small>Stiahnuté a vložené žalmy sú v tomto zariadení a fungujú aj bez internetu.</small></p>
+  <p id="sp-prazdne" hidden>Zatiaľ tu nič nie je.</p>
+  <div id="sp-sprava">
+  <label class="tl vedl"><input type="file" id="f-spevnik" accept=".json,application/json" multiple><span>Vložiť súbor so spevníkom</span></label>
+  <p><small>Stiahnuté a vložené strany sú v tomto zariadení a fungujú aj bez internetu.</small></p>
   <button id="sp-vymaz" class="zmazat">Vymazať spevník z tohto zariadenia</button>
+  </div>
 </main>
 
 <main id="o-zalm" hidden>
   <p id="sp-stav" class="box"></p>
-  <div class="lista"><span class="skupina"><button id="sp-nizsie" aria-label="O poltón nižšie">−</button><select id="sp-tonina" aria-label="Tónina"></select><button id="sp-vyssie" aria-label="O poltón vyššie">+</button></span><button id="sp-pdf">PDF</button></div>
-  <div id="sp-kniha" hidden><div id="sp-list" tabindex="0" role="img" aria-label="Strana žalmu ako v knihe"><div></div></div><p><small>Otoč telefón na šírku. Stranu zväčšíš dvoma prstami alebo dvojitým ťuknutím.</small></p></div>
+  <div id="sp-casti" class="dvojica" hidden></div>
+  <div class="lista"><span id="sp-lista" class="skupina"><button id="sp-nizsie" aria-label="O poltón nižšie">−</button><select id="sp-tonina" aria-label="Tónina"></select><button id="sp-vyssie" aria-label="O poltón vyššie">+</button></span><button id="sp-pdf">PDF</button></div>
+  <div id="sp-kniha" hidden><div id="sp-list" tabindex="0" role="img" aria-label="Strana ako v knihe"><div></div></div><p><small>Otoč telefón na šírku. Stranu zväčšíš dvoma prstami alebo dvojitým ťuknutím.</small></p></div>
   <div id="sp-hlava"></div><div id="sp-noty" class="papier"></div><div id="sp-verse" class="papier"></div><div id="sp-pata"></div><p id="sp-spodok"></p>
 </main>
 

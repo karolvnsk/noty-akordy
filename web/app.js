@@ -31,7 +31,7 @@ async function uvod() {
   $("prazdne").hidden = s.length > 0; $("zaloha").disabled = !s.length; sklad.pismo().then((v) => { $("zabudni").hidden = !v.length; }).catch(() => {});
   $("zoznam").replaceChildren(...s.map((x) => { const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"); b.textContent = x.nazov || "Bez názvu"; m.textContent = (x.druh === "noty" ? "Noty · " : x.druh === "zalm" ? "Žalm · " : "Akordy · ") + new Date(x.zmenene).toLocaleString("sk-SK", { dateStyle: "medium", timeStyle: "short" }); b.append(m); b.onclick = () => otvor(x.id); li.append(b); return li; }));
 }
-$("spat").onclick = () => { hlas(""); if (!$("o-zalm").hidden) return ukazSpevnik(); zrusVyber?.(); zrusPismo?.(); uvod(); };
+$("spat").onclick = () => { hlas(""); if (!$("o-zalm").hidden) return ukazSpevnik(); if (!$("o-spevnik").hidden && priecinok) { priecinok = ""; $("sp-hladaj").value = ""; return ukazSpevnik(); } zrusVyber?.(); zrusPismo?.(); uvod(); };
 
 // ---------- čítanie ----------
 async function sleduj(druh, praca) {
@@ -261,34 +261,49 @@ $("f-obnova").onchange = async (e) => { const f = e.target.files[0]; e.target.va
 
 // ---------- spevník ----------
 let zalm = null, kresba = 0;
-let naDrive = [], stahuje = false; const pytajDrive = (telo) => zber.vypytaj(telo);
+let naDrive = [], stahuje = false, priecinok = ""; /* otvorený priečinok, prázdny = výber priečinka */ const pytajDrive = (telo) => zber.vypytaj(telo);
+/** Všetko, čo je v zariadení, a k tomu to, čo je zatiaľ len na Drive. */
+const spolu = (tu, treba) => spevnik.zorad([...tu, ...treba.filter((x) => !tu.some((y) => y.id === x.id))]);
 async function ukazSpevnik() {
-  zalm = null; skladba = null; obrazovka("spevnik", "Spevník"); let tu = []; try { tu = await spevnik.zalmy(); } catch { hlas("Úložisko telefónu nie je dostupné, spevník sa nedá otvoriť.", true); }
-  const treba = spevnik.naStiahnutie(naDrive, tu), nove = new Set(treba.map((x) => x.id)), vsetky = spevnik.zorad([...tu, ...treba.filter((x) => !tu.some((y) => y.id === x.id))]), z = spevnik.najdi(vsetky, $("sp-hladaj").value);
-  $("sp-prazdne").hidden = vsetky.length > 0; $("sp-vymaz").hidden = !tu.length; $("sp-hladaj").hidden = !vsetky.length; $("sp-nic").hidden = !vsetky.length || z.length > 0;
-  $("sp-vsetky").hidden = !treba.length; $("sp-vsetky").disabled = stahuje; if (!stahuje) $("sp-vsetky").textContent = `Stiahnuť všetky (${treba.length})`;
+  const p = spevnik.PRIECINKY.find((x) => x.id === priecinok), sem = (x) => !p || spevnik.priecinok(x) === p.id; zalm = null; skladba = null; obrazovka("spevnik", p?.nazov ?? "Spevník"); let tu = []; try { tu = await spevnik.zalmy(); } catch { hlas("Úložisko telefónu nie je dostupné, spevník sa nedá otvoriť.", true); }
+  const treba = spevnik.naStiahnutie(naDrive, tu), nove = new Set(treba.map((x) => x.id)), vsetky = spolu(tu, treba), vnutri = vsetky.filter(sem), chyba = treba.filter(sem), hladane = $("sp-hladaj").value.trim(), z = p || hladane ? spevnik.najdi(vnutri, hladane) : [];
+  $("sp-priecinky").replaceChildren(...p || hladane || !vsetky.length ? [] : spevnik.PRIECINKY.map((x) => { const b = document.createElement("button"), n = document.createElement("b"), m = document.createElement("small"); n.textContent = x.nazov; m.textContent = `${x.popis} · ${vsetky.filter((y) => spevnik.priecinok(y) === x.id).length}`; b.className = `velke priecinok ${x.id}`; b.append(n, m); b.onclick = () => { hlas(""); priecinok = x.id; ukazSpevnik(); }; return b; }));
+  $("sp-hladaj").placeholder = p?.hladaj ?? "Hľadať v celom spevníku"; $("sp-prazdne").hidden = vnutri.length > 0; $("sp-sprava").hidden = !!p; $("sp-vymaz").hidden = !tu.length; $("sp-hladaj").hidden = !vnutri.length; $("sp-nic").hidden = !vnutri.length || !hladane || z.length > 0;
+  $("sp-vsetky").hidden = !chyba.length || (!p && !!hladane); $("sp-vsetky").disabled = stahuje; if (!stahuje) $("sp-vsetky").textContent = `Stiahnuť všetky (${chyba.length})`;
   $("sp-zoznam").replaceChildren(...await Promise.all(z.map(async (x) => {
-    const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"), chce = nove.has(x.id); b.textContent = x.nazov;
-    m.textContent = [spevnik.kdeJe(x), ...x.naDrive ? ["ťuknutím stiahnuť"] : [spevnik.nazovToniny(x.original, 0), await spevnik.jeOvereny(x) ? "overený" : "na kontrolu", chce && "na Drive je novšia verzia"]].filter(Boolean).join(" · ");
-    b.append(m); b.classList.toggle("nedrzi", !!x.naDrive); b.onclick = async () => { if (!chce) return otvorZalm(x); if (await stiahniZalmy([x.id], m)) { const y = (await spevnik.zalmy()).find((q) => q.id === x.id); if (y) return otvorZalm(y); } if (!x.naDrive) { const chyba = $("hlasenie").textContent; await otvorZalm(x); hlas(chyba, true); } }; li.append(b); return li;
+    const li = document.createElement("li"), b = document.createElement("button"), m = document.createElement("small"), chce = nove.has(x.id), [meno, kedy] = spevnik.meno(x); b.textContent = meno;
+    if (kedy) b.append(Object.assign(document.createElement("small"), { textContent: kedy, className: "kedy" }));
+    m.textContent = [spevnik.kdeJe(x), ...x.naDrive ? ["ťuknutím stiahnuť"] : [spevnik.maNoty(x) && spevnik.nazovToniny(x.original, 0), await spevnik.jeOvereny(x) ? "overený" : "na kontrolu", chce && "na Drive je novšia verzia"]].filter(Boolean).join(" · ");
+    b.append(m); b.classList.toggle("nedrzi", !!x.naDrive); b.onclick = () => vyberZalm(x, chce, m); li.append(b); return li;
   })));
+}
+/** Otvorí stranu, a ak ju Drive má novšiu alebo tu ešte nie je, najprv ju stiahne. */
+async function vyberZalm(x, chce, m) {
+  if (!chce) return otvorZalm(x);
+  if (await stiahniZalmy([x.id], m)) { const y = (await spevnik.zalmy()).find((q) => q.id === x.id); if (y) return otvorZalm(y); }
+  if (!x.naDrive) { const chyba = $("hlasenie").textContent; await otvorZalm(x); hlas(chyba, true); } else if (zalm) await ukazCasti(zalm.z);
+}
+/** Tlačidlá na ostatné strany tej istej skladby. */
+async function ukazCasti(z) {
+  const tu = await spevnik.zalmy(), treba = spevnik.naStiahnutie(naDrive, tu), c = spevnik.casti(spolu(tu, treba), z); if (zalm?.z !== z) return;
+  $("sp-casti").hidden = !c.length; $("sp-casti").replaceChildren(...c.map((x, i) => { const b = document.createElement("button"); b.className = "vedl"; b.textContent = `${i + 1}. časť`; b.setAttribute("aria-pressed", x.id === z.id); b.onclick = () => { if (x.id !== z.id) vyberZalm(x, treba.some((y) => y.id === x.id), b); }; return b; }));
 }
 /** Opýta sa Drive na schválené žalmy. Bez prihlásenia alebo internetu ostane spevník taký, aký je v zariadení. */
 async function obnovZoznam() {
   const stav = (t) => ($("sp-drive").firstElementChild.textContent = t);
-  if (!zber.zapnute() || zber.nastavenie().neplati) { naDrive = []; return stav("Po prihlásení na úvodnej obrazovke sa ti tu ukážu žalmy z Drive."); }
-  if (navigator.onLine === false) return stav("Bez internetu vidíš len stiahnuté žalmy."); stav("Pozerám žalmy na Drive…");
-  try { naDrive = spevnik.precitajZoznam((await pytajDrive({ akcia: "zalmy" })).zalmy); stav(`Schválené žalmy na Drive: ${naDrive.length}`); } catch (x) { stav(`Žalmy z Drive sa nepodarilo načítať: ${x.message}.`); }
+  if (!zber.zapnute() || zber.nastavenie().neplati) { naDrive = []; return stav("Po prihlásení na úvodnej obrazovke sa ti tu ukáže spevník z Drive."); }
+  if (navigator.onLine === false) return stav("Bez internetu vidíš len stiahnuté strany."); stav("Pozerám spevník na Drive…");
+  try { naDrive = spevnik.precitajZoznam((await pytajDrive({ akcia: "zalmy" })).zalmy); stav(`Strany spevníka na Drive: ${naDrive.length}`); } catch (x) { stav(`Spevník z Drive sa nepodarilo načítať: ${x.message}.`); }
   if (!$("o-spevnik").hidden && !stahuje) await ukazSpevnik();
 }
 async function stiahniZalmy(ids, kam) {
   if (stahuje) return false; stahuje = true; hlas(""); $("sp-vsetky").disabled = true; kam.textContent = "Sťahujem…";
-  try { const n = await spevnik.stiahni(ids, pytajDrive, (k) => { if (ids.length > 1) kam.textContent = `Sťahujem… ${k} z ${ids.length}`; }); navigator.storage?.persist?.().catch(() => {}); if (n < ids.length) hlas("Niektoré žalmy už na Drive nie sú.", true); return n > 0; }
-  catch (x) { hlas(`Žalm sa nepodarilo stiahnuť: ${x?.message ?? x}.`, true); return false; } finally { stahuje = false; if (!$("o-spevnik").hidden) await ukazSpevnik(); }
+  try { const n = await spevnik.stiahni(ids, pytajDrive, (k) => { if (ids.length > 1) kam.textContent = `Sťahujem… ${k} z ${ids.length}`; }); navigator.storage?.persist?.().catch(() => {}); if (n < ids.length) hlas("Niektoré strany už na Drive nie sú.", true); return n > 0; }
+  catch (x) { hlas(`Stranu sa nepodarilo stiahnuť: ${x?.message ?? x}.`, true); return false; } finally { stahuje = false; if (!$("o-spevnik").hidden) await ukazSpevnik(); }
 }
-$("sp-vsetky").onclick = async () => { const ids = spevnik.naStiahnutie(naDrive, await spevnik.zalmy()).map((x) => x.id); if (await stiahniZalmy(ids, $("sp-vsetky")) && $("hlasenie").hidden) hlas("Žalmy sú stiahnuté."); };
+$("sp-vsetky").onclick = async () => { const ids = spevnik.naStiahnutie(naDrive, await spevnik.zalmy()).filter((x) => !priecinok || spevnik.priecinok(x) === priecinok).map((x) => x.id); if (await stiahniZalmy(ids, $("sp-vsetky")) && $("hlasenie").hidden) hlas("Všetko je stiahnuté."); };
 async function otvorZalm(zo) {
-  const z = await spevnik.sVrstvami(zo), t = await spevnik.uprava(z.id), ov = await spevnik.jeOvereny(z), kniha = !!z.vrstvy; zalm = { z, t }; for (const i of ["sp-hlava", "sp-noty", "sp-verse", "sp-pata"]) $(i).hidden = kniha; $("sp-kniha").hidden = !kniha; obrazovka("zalm", z.original.cislo || z.nazov); document.body.classList.toggle("siroke", kniha); hlas("");
+  const z = await spevnik.sVrstvami(zo), t = await spevnik.uprava(spevnik.celok(z.id)), ov = await spevnik.jeOvereny(z), kniha = !!z.vrstvy; zalm = { z, t }; for (const i of ["sp-hlava", "sp-noty", "sp-verse", "sp-pata"]) $(i).hidden = kniha; $("sp-kniha").hidden = !kniha; obrazovka("zalm", z.original.cislo || z.nazov); document.body.classList.toggle("siroke", kniha); hlas(""); $("sp-lista").hidden = !spevnik.maNoty(z); $("sp-casti").hidden = true; ukazCasti(z).catch((x) => console.warn(x));
   $("sp-stav").textContent = `${z.zdroj?.strana ? `${z.zdroj.kniha ?? "Spevník"}, strana ${z.zdroj.strana}. ` : ""}${ov ? "Overený prepis." : "Na kontrolu: tento prepis ešte nie je schválený."}`; $("sp-stav").classList.toggle("zle", !ov);
   $("sp-tonina").replaceChildren(...spevnik.toniny(z.original).map(({ posun, nazov }) => new Option(`${nazov}${posun ? ` (${posun > 0 ? "+" : "−"}${Math.abs(posun)})` : " (originál)"}`, posun)));
   const o = z.original, p = (txt, trieda) => Object.assign(document.createElement("p"), { textContent: txt, className: trieda }); $("sp-hlava").replaceChildren(...[[o.hlava.nad, "nad"], [o.hlava.titul, "titul"], [o.hlava.pod, "pod"]].filter(([x]) => x).map(([x, c]) => p(x, c)));
@@ -304,9 +319,9 @@ async function ukazZalmVTonine() {
   try { await ukazNotyZalmu($("sp-noty"), s, plati); } catch (x) { if (plati()) hlas(`Noty sa nepodarilo nakresliť: ${x.message}`, true); }
 }
 function zmenToninu(posun) { if (!zalm) return; zalm.t.posun = Math.max(-5, Math.min(6, posun)); spevnik.ulozUpravu(zalm.t).catch(() => hlas("Tóninu sa nepodarilo uložiť.", true)); ukazZalmVTonine(); }
-$("sp-otvor").onclick = () => { hlas(""); $("sp-hladaj").value = ""; ukazSpevnik(); obnovZoznam(); }; $("sp-hladaj").oninput = () => ukazSpevnik(); $("sp-tonina").onchange = (e) => zmenToninu(+e.target.value); $("sp-nizsie").onclick = () => zmenToninu(zalm.t.posun - 1); $("sp-vyssie").onclick = () => zmenToninu(zalm.t.posun + 1); $("sp-pdf").onclick = () => ponukniPdf($("sp-pdf"));
-$("f-spevnik").onchange = async (e) => { const s = [...e.target.files]; e.target.value = ""; if (!s.length) return; try { let n = 0; for (const f of s) n += await spevnik.vlozSpevnik(await f.text()); $("sp-hladaj").value = ""; navigator.storage?.persist?.().catch(() => {}); await ukazSpevnik(); hlas(`Vložené žalmy: ${n}`); } catch (x) { hlas(`Súbor sa nedá vložiť: ${x?.message ?? x}.`, true); } };
-$("sp-vymaz").onclick = async () => { if (!confirm("Vymazať spevník z tohto zariadenia? Žalmy si môžeš stiahnuť alebo vložiť znova.")) return; await spevnik.vymazSpevnik(); ukazSpevnik(); };
+$("sp-otvor").onclick = () => { hlas(""); priecinok = ""; $("sp-hladaj").value = ""; ukazSpevnik(); obnovZoznam(); }; $("sp-hladaj").oninput = () => ukazSpevnik(); $("sp-tonina").onchange = (e) => zmenToninu(+e.target.value); $("sp-nizsie").onclick = () => zmenToninu(zalm.t.posun - 1); $("sp-vyssie").onclick = () => zmenToninu(zalm.t.posun + 1); $("sp-pdf").onclick = () => ponukniPdf($("sp-pdf"));
+$("f-spevnik").onchange = async (e) => { const s = [...e.target.files]; e.target.value = ""; if (!s.length) return; try { let n = 0; for (const f of s) n += await spevnik.vlozSpevnik(await f.text()); $("sp-hladaj").value = ""; navigator.storage?.persist?.().catch(() => {}); await ukazSpevnik(); hlas(`Vložené strany: ${n}`); } catch (x) { hlas(`Súbor sa nedá vložiť: ${x?.message ?? x}.`, true); } };
+$("sp-vymaz").onclick = async () => { if (!confirm("Vymazať spevník z tohto zariadenia? Strany si môžeš stiahnuť alebo vložiť znova.")) return; await spevnik.vymazSpevnik(); ukazSpevnik(); };
 let sirkaOkna = innerWidth; addEventListener("resize", () => { if (zalm && Math.abs(innerWidth - sirkaOkna) > 4) { sirkaOkna = innerWidth; ukazZalmVTonine(); } });
 
 // ---------- posielanie na Drive ----------
