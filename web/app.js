@@ -20,7 +20,7 @@ let skladba = null, bezi = false, adresy = [];
 // ---------- obrazovky ----------
 const listok = listZalmu($("sp-list"));
 function obrazovka(meno, titul) {
-  for (const o of ["uvod", "strany", "citanie", "pismo", "skladba", "noty", "spevnik", "zalm"]) $("o-" + o).hidden = o !== meno;
+  for (const o of ["uvod", "fotenie", "strany", "citanie", "pismo", "skladba", "noty", "spevnik", "zalm"]) $("o-" + o).hidden = o !== meno;
   $("spat").hidden = meno === "uvod" || meno === "citanie"; $("titul").textContent = titul; document.body.classList.toggle("siroke", meno === "skladba" || meno === "noty"); if (meno !== "zalm") listok.zavri(); if (meno !== "noty") { zatvorNoty(); zatvorZalm(); } scrollTo(0, 0);
 }
 function hlas(t, zle = false) { $("hlasenie").hidden = !t; $("hlasenie").textContent = t; $("hlasenie").classList.toggle("zle", zle); }
@@ -107,6 +107,7 @@ $("zabudni").onclick = async () => { await sklad.ulozPismo([]); $("zabudni").hid
 
 const zavriPdf = (strany) => new Set(strany.map((s) => s.pdf).filter(Boolean)).forEach((p) => p.loadingTask.destroy());
 
+$("fotit").onclick = () => { hlas(""); obrazovka("fotenie", "Odfotiť"); };
 $("f-akordy").onchange = async (e) => {
   const subory = [...e.target.files]; e.target.value = ""; if (!subory.length || bezi) return; let strany = [];
   try {

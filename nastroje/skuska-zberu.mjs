@@ -30,6 +30,7 @@ try {
   D.stav.vypadok = false; await chod(U + "/"); over("prihláseného sa už nepýta", !await js(`return document.getElementById('d-zber').open`)); over("po výpadku odíde sama", await dockaj(() => subory().length === 3), subory().at(-1)); over("oprava je v súbore", JSON.stringify(JSON.parse(drive.at(-1).blob.d)).includes("riadky"));
   await js(`document.querySelector('#zoznam button').click()`); await pockaj(`!document.getElementById('o-skladba').hidden`); await klik("zber-ok"); over("skontrolovaná skladba a PDF", await dockaj(() => subory().length === 5), subory().slice(3).join(" ")); await oddych(600); over("stav: skontrolované", (await text("zber-stav")).includes("skontrolované")); over("PDF je celé", drive.at(-1).blob.d.subarray(0, 5).toString() === "%PDF-");
   over("všetko v jednom priečinku", new Set(drive.filter((x) => x.blob).map((x) => x.parents[0])).size === 1, drive.at(-1).name);
+  over("akordy majú vlastný priečinok", (() => { const p = drive.find((x) => x.id === drive.findLast((y) => y.blob).parents[0]); return drive.find((x) => x.id === p.parents[0]).name === "Akordy zlepšovanie"; })());
   const zla = (d) => D.posli({ kluc: vlast.get("kluc"), ...d }), dobre = { priecinok: "2026-01-01 Test", subor: "a.json", data: "e30=" };
   over("skript odmietne cudzí typ, úvodzovky a zlý kľúč", !zla({ ...dobre, subor: "a.html" }).ok && !zla({ ...dobre, priecinok: "x' or name != 'y" }).ok && zla({ ...dobre, kluc: "x" }).chyba === "kluc"); zla(dobre); over("opakované odoslanie nič neprepíše", zla(dobre).uz === true);
   await domov();

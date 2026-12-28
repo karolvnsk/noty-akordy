@@ -39,7 +39,7 @@ export async function nova(s, fotky, rezim) {
 }
 /** Potvrdená skladba: správna podoba a PDF. Staršej skladbe bez záznamu sa priloží aj uložená fotka. */
 export async function hotovo(s, pdf) {
-  if (!nast) return; let z = await zber.nacitaj(s.id); if (!z) { z = { id: s.id, priecinok: `${cas()} ${nast.meno} ${s.druh} ${s.id.slice(0, 8)}`, rezim: s.druh }; for (const [i, f] of (s.fotky ?? []).entries()) await daj(z, `fotka-${i + 1}.jpg`, f); }
+  if (!nast) return; let z = await zber.nacitaj(s.id); if (!z) { z = { id: s.id, priecinok: `${cas()} ${nast.meno} ${s.druh ?? "akordy"} ${s.id.slice(0, 8)}`, rezim: s.druh ?? "akordy" }; for (const [i, f] of (s.fotky ?? []).entries()) await daj(z, `fotka-${i + 1}.jpg`, f); }
   await daj(z, subor("skontrolovane", "json"), json(s, { rezim: z.rezim })); if (pdf) await daj(z, subor("vystup", "pdf"), pdf); await zber.uloz({ ...z, hash: await odtlacok(s), hotovo: true }); posli();
 }
 /** Skladby zmenené od posledného odoslania. Volá sa na úvodnej obrazovke. */

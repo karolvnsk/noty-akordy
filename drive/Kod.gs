@@ -2,7 +2,7 @@
  * Noty a akordy: zber skladieb na Google Drive.
  *
  * Beží v účte toho, kto ho nasadil. Prijme fotku alebo výstup z aplikácie a uloží ho do priečinka
- * „Noty a akordy - zber“. Zo zberu nič nečíta späť, neprepisuje a nemaže.
+ * „Noty a akordy - zber“, pre každú funkciu zvlášť (Akordy zlepšovanie, Noty zlepšovanie…). Zo zberu nič nečíta späť, neprepisuje a nemaže.
  * Z priečinka „spevnik žalmy“ dáva aplikácii schválené strany, má v ňom samostatné priečinky Žalmy, Aleluja a Sekvencie. Pridať alebo opraviť ich vie len správca
  * s vlastným kľúčom, prístupový kód používateľov na to nestačí.
  * Oprávnenie drive.file znamená, že skript vidí len súbory, ktoré sám vytvoril, nie zvyšok Drive.
@@ -13,6 +13,7 @@
 const PRIECINOK = 'Noty a akordy - zber';
 const SPEVNIK = 'spevnik žalmy';
 const DRUHY = ['Žalmy', 'Aleluja', 'Sekvencie']; // priečinky v spevníku
+const ZLEPSOVANIE = { akordy: 'Akordy zlepšovanie', noty: 'Noty zlepšovanie', rukopis: 'Noty písané rukou zlepšovanie', zalm: 'Žalmy zlepšovanie' }; // priečinky v zbere
 const NAJVIAC_NARAZ = 10;                // žalmov v jednej odpovedi
 const NAJVIAC_BAJTOV = 25 * 1024 * 1024; // jeden súbor
 const NAJVIAC_ZA_DEN = 600;              // súborov spolu, poistka proti zahlteniu
@@ -49,6 +50,7 @@ function prijmi_(d) {
   const v = PropertiesService.getScriptProperties(), kluc = v.getProperty('kluc');
   if (d.akcia === 'pridaj-zalm') return pridajZalm_(d, v);
   if (d.akcia === 'zorad-spevnik') return zoradSpevnik_(d, v);
+  if (d.akcia === 'zorad-zber') return zoradZber_(d, v);
   if (!kluc || d.kluc !== kluc) return { ok: false, chyba: 'kluc' };
   if (d.akcia === 'skuska') return { ok: true };
   if (d.akcia === 'zalmy') return { ok: true, zalmy: zoznamZalmov_(v).map((z) => z.udaje) };
@@ -63,7 +65,7 @@ function prijmi_(d) {
   try {
     const den = new Date().toISOString().slice(0, 10), p = (v.getProperty('pocet') || '').split(' '), pocet = p[0] === den ? +p[1] : 0;
     if (pocet >= NAJVIAC_ZA_DEN) return { ok: false, chyba: 'limit' };
-    const kam = priecinok_(d.priecinok, v.getProperty('koren'));
+    const kam = priecinok_(d.priecinok, funkcia_(d.priecinok, v.getProperty('koren')));
     if (najdi_(d.subor, kam)) return { ok: true, uz: true }; // odoslané druhýkrát, napríklad po výpadku spojenia
     Drive.Files.create({ name: d.subor, parents: [kam] }, Utilities.newBlob(Utilities.base64Decode(d.data), TYPY[pripona[1]], d.subor));
     v.setProperty('pocet', den + ' ' + (pocet + 1));
@@ -124,6 +126,30 @@ function zoradSpevnik_(d, v) {
   try {
     const koren = v.getProperty('spevnik'), L = zoznamZalmov_(v, true), koniec = Date.now() + 200000; let n = 0;
     for (const x of L) { if (Date.now() > koniec) break; Drive.Files.update({}, x.subor, null, { addParents: druh_(x.udaje.id, v), removeParents: koren }); n++; }
+    return { ok: true, presunute: n, zostava: L.length - n };
+  } finally { zamok.releaseLock(); }
+}
+
+/** Priečinok funkcie podľa druhu, ktorý aplikácia píše na koniec názvu, napríklad „2026-12-28 101500 Meno akordy 1a2b3c4d“. Iný názov ostane priamo v zbere. */
+function funkcia_(meno, koren) {
+  const m = / (akordy|noty|rukopis|zalm|undefined) [\w-]{1,8}$/.exec(meno); // staršia aplikácia pri akordoch písala „undefined“
+  return m ? priecinok_(ZLEPSOVANIE[m[1]] || ZLEPSOVANIE.akordy, koren) : koren;
+}
+
+/** Správca: skladby, ktoré ležia priamo v zbere, presunie do priečinkov funkcií. */
+function zoradZber_(d, v) {
+  const spravca = v.getProperty('spravca');
+  if (!spravca || d.spravca !== spravca) return { ok: false, chyba: 'kluc' };
+  const zamok = LockService.getScriptLock(); zamok.waitLock(60000);
+  try {
+    const koren = v.getProperty('koren'), koniec = Date.now() + 200000, L = []; let dalej, n = 0;
+    for (const k in ZLEPSOVANIE) priecinok_(ZLEPSOVANIE[k], koren);
+    do {
+      const r = Drive.Files.list({ q: "'" + koren + "' in parents and trashed = false", pageSize: 500, pageToken: dalej, fields: 'nextPageToken, files(id, name)' });
+      for (const f of r.files || []) { const kam = funkcia_(f.name, koren); if (kam !== koren) L.push([f.id, kam]); }
+      dalej = r.nextPageToken;
+    } while (dalej);
+    for (const x of L) { if (Date.now() > koniec) break; Drive.Files.update({}, x[0], null, { addParents: x[1], removeParents: koren }); n++; }
     return { ok: true, presunute: n, zostava: L.length - n };
   } finally { zamok.releaseLock(); }
 }

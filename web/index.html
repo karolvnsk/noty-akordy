@@ -8,16 +8,24 @@
 <div id="hlasenie" class="box" role="status" hidden></div>
 
 <main id="o-uvod">
-  <label class="velke"><input type="file" id="f-akordy" accept="image/*,.pdf,application/pdf" multiple><span><b>AKORDY</b><small>Odfotiť, vybrať fotky alebo PDF</small></span></label>
-  <label class="velke druhe"><input type="file" id="f-noty" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY</b><small>Odfotiť, vybrať fotky alebo PDF</small></span></label>
-  <label class="velke stvrte"><input type="file" id="f-zalmy" accept="image/*,.pdf,application/pdf" multiple><span><b>ŽALMY</b><small>Refrén, nápev a verše so značkami</small></span></label>
-  <label class="velke tretie"><input type="file" id="f-rukou" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY PÍSANÉ RUKOU</b><small>Ceruzkou alebo perom, bez textu piesne</small></span></label>
-  <button id="sp-otvor" class="velke piate"><b>SPEVNÍK</b><small>Žalmy, Aleluja a sekvencie, transpozícia bez fotenia</small></button>
+  <button id="fotit" class="velke"><b>ODFOTIŤ</b><small>Akordy, noty alebo žalm z fotky či PDF</small></button>
+  <button id="sp-otvor" class="velke piate"><b>SPEVNÍK</b><small>Hotové žalmy, Aleluja a sekvencie, netreba fotiť</small></button>
   <h2>Uložené skladby</h2><ul id="zoznam"></ul><p id="prazdne">Zatiaľ tu nič nie je. Prečítaná skladba sa uloží sama.</p>
-  <div class="dvojica"><button id="zaloha" class="vedl">Zálohovať</button><label class="tl vedl"><input type="file" id="f-obnova" accept=".json,application/json"><span>Obnoviť zálohu</span></label></div>
   <button id="zber" class="vedl">Prihlásiť sa</button>
+  <details id="nastavenia"><summary>Záloha a nastavenia</summary>
+  <div class="dvojica"><button id="zaloha" class="vedl">Zálohovať</button><label class="tl vedl"><input type="file" id="f-obnova" accept=".json,application/json"><span>Obnoviť zálohu</span></label></div>
   <button id="zabudni" class="zmazat" hidden>Zabudnúť naučené písmo</button>
   <p><small>Fotky a skladby ostávajú v telefóne, kým sa neprihlásiš. Prvé čítanie akordov stiahne asi 6 MB, prvé čítanie nôt asi 125 MB. <a href="https://github.com/karolvnsk/noty-akordy">Zdrojový kód</a> má licenciu AGPL-3.0. Používa <a href="https://github.com/liebharc/homr">homr</a>, <a href="https://github.com/jymen/homr-web">homr-web</a>, Tesseract.js a PDF.js (Apache 2.0), ONNX Runtime (MIT) a <a href="https://www.verovio.org">Verovio</a> (LGPL-3.0).</small></p>
+  </details>
+</main>
+
+<main id="o-fotenie" hidden>
+  <p>Čo máš na papieri? Podľa toho vyberiem správne čítanie.</p>
+  <label class="velke"><input type="file" id="f-akordy" accept="image/*,.pdf,application/pdf" multiple><span><b>AKORDY</b><small>Text piesne s akordmi nad slabikami, tlačený aj písaný rukou</small></span></label>
+  <label class="velke druhe"><input type="file" id="f-noty" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY</b><small>Tlačené noty, aj s textom pod nimi</small></span></label>
+  <label class="velke tretie"><input type="file" id="f-rukou" accept="image/*,.pdf,application/pdf" multiple><span><b>NOTY PÍSANÉ RUKOU</b><small>Ceruzkou alebo perom, bez textu piesne</small></span></label>
+  <label class="velke stvrte"><input type="file" id="f-zalmy" accept="image/*,.pdf,application/pdf" multiple><span><b>ŽALM</b><small>Refrén, nápev a verše so značkami. Najprv pozri Spevník, možno tam už je.</small></span></label>
+  <p><small>Môžeš odfotiť, vybrať viac fotiek naraz alebo otvoriť PDF.</small></p>
 </main>
 
 <main id="o-spevnik" hidden>
