@@ -53,6 +53,6 @@ button.velke{width:100%;border:0;text-align:left;font:inherit}.velke.piate{backg
 /* prihlásenie cez celú obrazovku */
 #d-zber:has(#dz-vyp:not([hidden])){width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;padding:calc(1.5rem + env(safe-area-inset-top)) max(1.2rem,calc(50vw - 13rem)) calc(1.5rem + env(safe-area-inset-bottom));overflow:auto}
 #dz-titul{outline:none}#dz-vyp{display:block}#d-zber:has(#dz-vyp:not([hidden])) #dz-titul{font-size:1.7rem}
-.velke.priecinok{background:#1b5e4b}.velke.priecinok.aleluja{background:#8a5a00}.velke.priecinok.sekvencie{background:#6a3d8f}#sp-casti button[aria-pressed=true]{background:var(--m);color:#fff}.zoznam .kedy{margin:.1rem 0}
+.velke.priecinok{background:#1b5e4b}.velke.priecinok.aleluja{background:#8a5a00}.velke.priecinok.sekvencie{background:#6a3d8f}.velke.priecinok.jks{background:#1d4f91}#sp-obdobie{width:100%;margin:.5rem 0;padding:.7rem;font:inherit;border:1px solid #bbb;border-radius:.8rem;background:Canvas;color:CanvasText}#sp-casti button[aria-pressed=true]{background:var(--m);color:#fff}.zoznam .kedy{margin:.1rem 0}
 /* záloha a nastavenia */
 #nastavenia{margin:1rem 0}#nastavenia summary{padding:.8rem 0;cursor:pointer;font-weight:600}

@@ -37,15 +37,23 @@ export const naStiahnutie = (zoznam, tu) => zoznam.filter((x) => { const z = tu.
 export async function stiahni(ids, vypytaj, postup = () => {}) {
   let n = 0; for (let i = 0; i < ids.length; i += 4) { const cast = ids.slice(i, i + 4), o = await vypytaj({ akcia: "zalm", ids: cast }); for (const t of o.subory) { for (const z of precitajSpevnik(t)) if (!cast.includes(z.id) || !await jeOvereny(z)) throw new Error(`žalm „${z.nazov}“ prišiel poškodený`); n += await vlozSpevnik(t); } postup(n); } return n;
 }
-export const zorad = (z) => z.sort((a, b) => (a.zdroj?.strana ?? 0) - (b.zdroj?.strana ?? 0) || a.nazov.localeCompare(b.nazov, "sk"));
+export const zorad = (z) => z.sort((a, b) => cisloPiesne(a) - cisloPiesne(b) || (a.zdroj?.strana ?? 0) - (b.zdroj?.strana ?? 0) || a.nazov.localeCompare(b.nazov, "sk"));
 export const zalmy = async () => zorad(await rob("zalmy", "readonly", (o) => o.getAll()));
 export async function vymazSpevnik() { await rob("zalmy", "readwrite", (o) => o.clear()); await rob("vrstvy", "readwrite", (o) => o.clear()); await rob("tlac", "readwrite", (o) => o.clear()); }
 export const uprava = async (id) => (await rob("tlac", "readonly", (o) => o.get(id))) ?? { id, posun: 0, nasirku: true };
 export const ulozUpravu = (t) => rob("tlac", "readwrite", (o) => o.put(t));
 
+/** Pieseň z Jednotného katolíckeho spevníka má označenie „jks-005“. Oddiel spevníka určuje jej číslo. */
+const jePiesen = (z) => z.id.startsWith("jks-"), cisloPiesne = (z) => jePiesen(z) ? Number(/^jks-(\d+)/.exec(z.id)?.[1] ?? 0) : 0;
+const ODDIELY = [[1, "advent"], [34, "vianoce"], [121, "post"], [192, "velkanoc"], [227, "srdce"], [236, "omsa"], [260, "oltarna"], [304, "litanie"], [328, "maria"], [417, "svati"], [460, "zosnuli"], [479, "ine"], [542, "dodatok"]];
+const oddiel = (z) => ODDIELY.findLast(([od]) => cisloPiesne(z) >= od)?.[1] ?? "dodatok";
+/** Ponuka filtra v JKS. „Cez rok“ spevník ako oddiel nemá, sú v ňom oddiely, ktoré sa neviažu na obdobie. */
+export const OBDOBIA = [["advent", "Advent"], ["vianoce", "Vianoce"], ["post", "Pôst"], ["velkanoc", "Veľká noc a Turíce"], ["cezrok", "Cez rok"], ["omsa", "Omšové"], ["oltarna", "Sviatosť oltárna"], ["srdce", "Božské Srdce"], ["maria", "Mariánske"], ["svati", "K svätým"], ["zosnuli", "Za zosnulých"], ["litanie", "Litánie a adorácia"], ["ine", "Prosebné, ďakovné a iné"], ["dodatok", "Dodatok"]].map(([id, nazov]) => ({ id, nazov }));
+export const vObdobi = (z, id) => !id || oddiel(z) === id || (id === "cezrok" && ["omsa", "oltarna", "srdce", "ine"].includes(oddiel(z)));
+
 /** Priečinky spevníka. Kam strana patrí, hovorí jej označenie, preto sa dá triediť aj to, čo ešte nie je stiahnuté. */
-export const PRIECINKY = [{ id: "zalmy", nazov: "Žalmy", popis: "Refrén, nápev a verše", hladaj: "Číslo žalmu, strana alebo názov" }, { id: "aleluja", nazov: "Aleluja", popis: "Aleluja a verše pred evanjeliom", hladaj: "Nedeľa, sviatok alebo strana" }, { id: "sekvencie", nazov: "Sekvencie", popis: "Sekvencie na slávnosti", hladaj: "Názov alebo strana" }];
-export const priecinok = (z) => ({ aleluja: "aleluja", sekvencia: "sekvencie" })[/-(aleluja|sekvencia)(?=-|$)/.exec(z.id)?.[1]] ?? "zalmy";
+export const PRIECINKY = [{ id: "zalmy", nazov: "Žalmy", popis: "Refrén, nápev a verše", hladaj: "Číslo žalmu, strana alebo názov" }, { id: "aleluja", nazov: "Aleluja", popis: "Aleluja a verše pred evanjeliom", hladaj: "Nedeľa, sviatok alebo strana" }, { id: "sekvencie", nazov: "Sekvencie", popis: "Sekvencie na slávnosti", hladaj: "Názov alebo strana" }, { id: "jks", nazov: "Jednotný katolícky spevník", popis: "Piesne na celý cirkevný rok", hladaj: "Číslo alebo názov piesne" }];
+export const priecinok = (z) => jePiesen(z) ? "jks" : ({ aleluja: "aleluja", sekvencia: "sekvencie" })[/-(aleluja|sekvencia)(?=-|$)/.exec(z.id)?.[1]] ?? "zalmy";
 /** Skladba na viacerých stranách má označenia „…-cast1“, „…-cast2“. Jej časti majú spoločnú tóninu. */
 export const celok = (id) => id.replace(/-cast\d+$/, "");
 export const casti = (zoznam, z) => { const c = zoznam.filter((x) => celok(x.id) === celok(z.id)); return c.length > 1 ? c : []; };
@@ -60,13 +68,13 @@ export const kdeJe = (z) => [z.original.cislo, z.zdroj?.strana && `strana ${z.zd
 /** Hľadanie v spevníku: číslo nájde žalm s týmto číslom alebo stranu, „s 21“ len stranu, „ž 128“ len žalm, inak slová z názvu a refrénu. */
 export function najdi(zoznam, hladane) {
   const h = bezDiakritiky(hladane).trim(); if (!h) return zoznam; const m = /^(z|zalm|s|str|strana)?[.\s]*(\d+)$/.exec(h);
-  if (m) return zoznam.filter((z) => (!m[1]?.startsWith("s") && (z.original.cislo.match(/\d+/g) ?? []).includes(m[2])) || (!m[1]?.startsWith("z") && String(z.zdroj?.strana) === m[2]));
+  if (m) return zoznam.filter((z) => jePiesen(z) && !m[1] ? cisloPiesne(z) === +m[2] : (!m[1]?.startsWith("s") && (z.original.cislo.match(/\d+/g) ?? []).includes(m[2])) || (!m[1]?.startsWith("z") && String(z.zdroj?.strana) === m[2]));
   const slova = h.split(/\s+/); return zoznam.filter((z) => { const o = z.original, refren = o.sekcie.find((q) => q.typ === "refren")?.stlpce.map((c) => c.text?.r?.[0] ?? "").filter(Boolean).join(" ").replace(/- /g, "") ?? "", t = bezDiakritiky([z.nazov, kdeJe(z), o.hlava.nad, o.hlava.titul, refren].join(" ")); return slova.every((s) => t.includes(s)); });
 }
 
 /** Pre názov tóniny: posledný tón basu, aj keď ho bas drží a vyššie hlasy ešte idú ďalej. Pri žalme na konci refrénu, pri sekvencii na konci strany. */
 function sPoslednymBasom(o) {
-  const q = o.cislo === "Sekvencia" ? o.sekcie.at(-1) : o.sekcie[0], N = (q?.stlpce ?? []).flatMap((c) => (c.noty ?? []).filter((n) => !n.pomlcka)); if (!N.length) return o;
+  const q = o.cislo === "Sekvencia" || o.cislo.startsWith("JKS") ? o.sekcie.at(-1) : o.sekcie[0], N = (q?.stlpce ?? []).flatMap((c) => (c.noty ?? []).filter((n) => !n.pomlcka)); if (!N.length) return o;
   const os = Math.max(...N.map((n) => n.os)), dolu = N.filter((n) => n.os === os), hlas = Math.max(...dolu.map((n) => n.hlas ?? 0));
   return { sekcie: [{ ...q, stlpce: [{ noty: [dolu.filter((n) => (n.hlas ?? 0) === hlas).at(-1)] }] }] };
 }
