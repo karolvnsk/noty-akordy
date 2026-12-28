@@ -26,3 +26,8 @@ import { casti, celok, maNoty, meno, priecinok } from "../web/spevnik.js";
 test("spevník: priečinky a časti podľa označenia", () => { const z = (id, nazov = "X – Y") => ({ ...zalm(), id, nazov }); assert.deepEqual(["k-001-z12", "k-002-aleluja3", "k-002-aleluja", "k-003-sekvencia-cast2", "skuska-1", "k-004-alelujax-1"].map((id) => priecinok(z(id))), ["zalmy", "zalmy", "aleluja", "sekvencie", "zalmy", "zalmy"]);
   assert.equal(celok("k-003-sekvencia-cast2"), "k-003-sekvencia"); const v = ["k-3-sekvencia-cast1", "k-3-sekvencia-cast2", "k-4-z1"].map((id) => z(id)); assert.equal(casti(v, v[1]).length, 2); assert.equal(casti(v, v[2]).length, 0); assert.deepEqual(meno(z("k-1-aleluja")), ["X", "Y"]); assert.deepEqual(meno(z("k-1-z5")), ["X – Y", ""]); });
 test("spevník: strana len s textom sa prijme a nemá tóninu", () => { const z = zalm(); z.original.sekcie = []; assert.equal(precitajSpevnik(subor([z])).length, 1); assert.equal(maNoty(z), false); const p = pohlad(z, { posun: 3, nasirku: true }); assert.equal(p.spodok, ""); assert.equal(p.nazov, z.nazov); });
+test("spevník: tónina podľa basu, ktorý na konci drží dlhú notu", () => {
+  const nota = (os, hlas, vyska, alter = 0) => ({ os, hlas, vyska, alter, dlzka: "4" }), o = { cislo: "S 1", sekcie: [{ typ: "refren", tonina: -2, stlpce: [{ noty: [nota(0, 0, 32), nota(1, 1, 18)] }, { noty: [nota(0, 0, 32), nota(0, 1, 27, -1)] }] }] };
+  assert.equal(nazovToniny(o, 0), "g mol"); assert.equal(nazovToniny(o, 2), "a mol");
+  const druha = { ...o.sekcie[0], stlpce: [{ noty: [nota(1, 1, 20, -1)] }] }; assert.equal(nazovToniny({ cislo: "Sekvencia", sekcie: [o.sekcie[0], druha] }, 0), "B dur"); assert.equal(nazovToniny({ cislo: "Sekvencia", sekcie: [] }, 0), nazovToniny({ cislo: "S 1", sekcie: [] }, 0));
+});
