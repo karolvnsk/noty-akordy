@@ -9,6 +9,7 @@ import * as sklad from "./sklad.js";
 import { citajNoty, citajZalm, musicXml, notyPdf, prekresliNoty, ukazNoty, ukazNotyZalmu, zalmPdf, zatvorNoty } from "./noty.js";
 import * as spevnik from "./spevnik.js";
 import { versSvg } from "./zalm-kresli.js";
+import { listZalmu, vrstvyPdf } from "./zalm-vrstvy.js";
 import { ukazZalm, zatvorZalm } from "./zalm-obrazovka.js";
 import * as zber from "./zber.js";
 import { jePdf, otvorPdf, stranaNaObrazok, textStrany } from "./vstup-pdf.js";
@@ -17,9 +18,10 @@ const $ = (id) => document.getElementById(id), PRIEBEH = "noty.priebeh", ZOBRAZE
 let skladba = null, bezi = false, adresy = [];
 
 // ---------- obrazovky ----------
+const listok = listZalmu($("sp-list"));
 function obrazovka(meno, titul) {
   for (const o of ["uvod", "strany", "citanie", "pismo", "skladba", "noty", "spevnik", "zalm"]) $("o-" + o).hidden = o !== meno;
-  $("spat").hidden = meno === "uvod" || meno === "citanie"; $("titul").textContent = titul; document.body.classList.toggle("siroke", meno === "skladba" || meno === "noty"); if (meno !== "noty") { zatvorNoty(); zatvorZalm(); } scrollTo(0, 0);
+  $("spat").hidden = meno === "uvod" || meno === "citanie"; $("titul").textContent = titul; document.body.classList.toggle("siroke", meno === "skladba" || meno === "noty"); if (meno !== "zalm") listok.zavri(); if (meno !== "noty") { zatvorNoty(); zatvorZalm(); } scrollTo(0, 0);
 }
 function hlas(t, zle = false) { $("hlasenie").hidden = !t; $("hlasenie").textContent = t; $("hlasenie").classList.toggle("zle", zle); }
 async function uvod() {
@@ -244,12 +246,12 @@ $("ds-zavri").onclick = () => $("d-subor").close();
 const suborove = () => skladba.nazov.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "Skladba";
 // PDF sa dá prepnúť na výšku alebo na šírku. Voľba sa pamätá pri každej skladbe.
 const strana = (n) => (n === 1 ? "1 strana" : n < 5 ? `${n} strany` : `${n} strán`), smery = [...document.querySelectorAll("#ds-smer button")];
-async function vyrobPdf() { if (skladba.druh === "zalm") return zalmPdf(skladba); const noty = skladba.druh === "noty", d = noty ? 0 : kvinty(); return noty ? await notyPdf(skladba) : await vytvorPdf(skladba.nazov.trim() || "Skladba", skladba.riadky.map((r) => ({ text: r.text, akordy: r.akordy.map((a) => ({ poz: a.poz, nazov: nazovAkordu(a, d) })) })), skladba.nasirku, Math.max(1, skladba.fotky?.length ?? 1)); }
+async function vyrobPdf() { if (skladba.vrstvy) return vrstvyPdf(skladba.nazov, skladba.vrstvy, skladba.posun); if (skladba.druh === "zalm") return zalmPdf(skladba); const noty = skladba.druh === "noty", d = noty ? 0 : kvinty(); return noty ? await notyPdf(skladba) : await vytvorPdf(skladba.nazov.trim() || "Skladba", skladba.riadky.map((r) => ({ text: r.text, akordy: r.akordy.map((a) => ({ poz: a.poz, nazov: nazovAkordu(a, d) })) })), skladba.nasirku, Math.max(1, skladba.fotky?.length ?? 1)); }
 async function ponukniPdf(tl) {
   const zamkni = (z) => [tl, ...smery, $("ds-zdielat")].forEach((b) => (b.disabled = z)); zamkni(true);
   try {
-    await ulozTeraz(); const v = await vyrobPdf();
-    ponukniSubor(v.blob, suborove() + ".pdf", `PDF je hotové (${strana(v.stran)})`, v.nahlad); $("ds-smer").hidden = false; for (const b of smery) { b.setAttribute("aria-pressed", !!b.dataset.sirka === !!skladba.nasirku); b.onclick = () => { if (!!b.dataset.sirka === !!skladba.nasirku) return; skladba.nasirku = !!b.dataset.sirka; $("ds-titul").textContent = "Pripravujem PDF…"; return ponukniPdf(tl); }; }
+    await ulozTeraz(); const s = skladba, v = await vyrobPdf(); if (s.vrstvy && skladba !== s) return; // medzitým sa zmenila tónina alebo žalm
+    ponukniSubor(v.blob, suborove() + ".pdf", `PDF je hotové (${strana(v.stran)})`, v.nahlad); $("ds-smer").hidden = !!skladba.vrstvy; for (const b of smery) { b.setAttribute("aria-pressed", !!b.dataset.sirka === !!skladba.nasirku); b.onclick = () => { if (!!b.dataset.sirka === !!skladba.nasirku) return; skladba.nasirku = !!b.dataset.sirka; $("ds-titul").textContent = "Pripravujem PDF…"; return ponukniPdf(tl); }; }
   } catch (x) { if ($("d-subor").open) $("d-subor").close(); hlas(`PDF sa nepodarilo vytvoriť: ${x?.message ?? x}`, true); } finally { zamkni(false); }
 }
 $("pdf").onclick = () => ponukniPdf($("pdf")); $("n-pdf").onclick = () => ponukniPdf($("n-pdf"));
@@ -285,8 +287,8 @@ async function stiahniZalmy(ids, kam) {
   catch (x) { hlas(`Žalm sa nepodarilo stiahnuť: ${x?.message ?? x}.`, true); return false; } finally { stahuje = false; if (!$("o-spevnik").hidden) await ukazSpevnik(); }
 }
 $("sp-vsetky").onclick = async () => { const ids = spevnik.naStiahnutie(naDrive, await spevnik.zalmy()).map((x) => x.id); if (await stiahniZalmy(ids, $("sp-vsetky")) && $("hlasenie").hidden) hlas("Žalmy sú stiahnuté."); };
-async function otvorZalm(z) {
-  const t = await spevnik.uprava(z.id), ov = await spevnik.jeOvereny(z); zalm = { z, t }; obrazovka("zalm", z.original.cislo || z.nazov); hlas("");
+async function otvorZalm(zo) {
+  const z = await spevnik.sVrstvami(zo), t = await spevnik.uprava(z.id), ov = await spevnik.jeOvereny(z), kniha = !!z.vrstvy; zalm = { z, t }; for (const i of ["sp-hlava", "sp-noty", "sp-verse", "sp-pata"]) $(i).hidden = kniha; $("sp-kniha").hidden = !kniha; obrazovka("zalm", z.original.cislo || z.nazov); document.body.classList.toggle("siroke", kniha); hlas("");
   $("sp-stav").textContent = `${z.zdroj?.strana ? `${z.zdroj.kniha ?? "Spevník"}, strana ${z.zdroj.strana}. ` : ""}${ov ? "Overený prepis." : "Na kontrolu: tento prepis ešte nie je schválený."}`; $("sp-stav").classList.toggle("zle", !ov);
   $("sp-tonina").replaceChildren(...spevnik.toniny(z.original).map(({ posun, nazov }) => new Option(`${nazov}${posun ? ` (${posun > 0 ? "+" : "−"}${Math.abs(posun)})` : " (originál)"}`, posun)));
   const o = z.original, p = (txt, trieda) => Object.assign(document.createElement("p"), { textContent: txt, className: trieda }); $("sp-hlava").replaceChildren(...[[o.hlava.nad, "nad"], [o.hlava.titul, "titul"], [o.hlava.pod, "pod"]].filter(([x]) => x).map(([x, c]) => p(x, c)));
@@ -296,6 +298,7 @@ async function otvorZalm(z) {
 async function ukazZalmVTonine() {
   const { z, t } = zalm, k = ++kresba, plati = () => k === kresba && zalm?.z === z, s = spevnik.pohlad(z, t); Object.defineProperty(s, "nasirku", { get: () => t.nasirku, set: (v) => { t.nasirku = v; spevnik.ulozUpravu(t).catch((x) => console.warn(x)); }, enumerable: true }); skladba = s;
   $("sp-tonina").value = t.posun; $("sp-nizsie").disabled = t.posun <= -5; $("sp-vyssie").disabled = t.posun >= 6;
+  if (z.vrstvy) { try { await listok.ukaz(z.vrstvy, t.posun, plati); } catch (x) { if (plati()) hlas(`Žalm sa nepodarilo zobraziť: ${x.message}.`, true); } return; }
   const w = Math.max(280, $("sp-verse").clientWidth - 12); $("sp-verse").replaceChildren(...s.verse.map((v) => versSvg(v, 19, w, [], null)));
   try { await ukazNotyZalmu($("sp-noty"), s, plati); } catch (x) { if (plati()) hlas(`Noty sa nepodarilo nakresliť: ${x.message}`, true); }
 }
