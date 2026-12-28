@@ -11,16 +11,17 @@ export async function rozbal(b64) {
   if (typeof DecompressionStream === "undefined") throw new Error("tento telefón má starý systém, na zobrazenie treba iOS 16.4 alebo novší");
   const t = new TextDecoder().decode(await cezPrud(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), new DecompressionStream("gzip"))); if (!/<svg[\s>]/.test(t)) throw new Error("strana žalmu je poškodená"); return t;
 }
+const rozmer = (svg) => /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)?.slice(1).map(Number);
 const obrazok = async (svg) => { const u = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), i = new Image(); i.alt = ""; i.draggable = false; i.src = u; try { await i.decode(); } catch { URL.revokeObjectURL(u); throw new Error("strana žalmu sa nedá zobraziť"); } return i; };
 
 /** Zobrazenie strany v prvku „okno“: dve vrstvy na sebe, približovanie prstami, dvojitým ťuknutím alebo kolieskom s Ctrl. */
 export function listZalmu(okno) {
-  const list = okno.firstElementChild; let vrstvy = null, spodok = null, noty = null, mierka = 1;
+  const list = okno.firstElementChild; let vrstvy = null, spodok = null, noty = null, mierka = 1, pomer = 59496 / 84192; // výška k šírke
   const pustit = (i) => { if (i) { URL.revokeObjectURL(i.src); i.remove(); } };
   // Bod strany pod prstami sa zapamätá na začiatku a potom sa drží pod nimi. Okno rastie len tak, aby sa strana pod prstami neposunula.
   const bod = (x, y) => { const r = okno.getBoundingClientRect(); return { x: (okno.scrollLeft + x - r.left) / mierka, y: (okno.scrollTop + y - r.top) / mierka }; };
   const zvacsi = (m, b, x, y) => {
-    m = Math.min(6, Math.max(1, m)); const r = okno.getBoundingClientRect(), sx = b.x * m - (x - r.left), sy = Math.max(0, b.y * m - (y - r.top)), cela = okno.clientWidth * 59496 / 84192;
+    m = Math.min(6, Math.max(1, m)); const r = okno.getBoundingClientRect(), sx = b.x * m - (x - r.left), sy = Math.max(0, b.y * m - (y - r.top)), cela = okno.clientWidth * pomer;
     mierka = m; list.style.width = `${m * 100}%`; okno.style.height = m > 1 ? `${Math.max(cela, cela * m - sy)}px` : ""; okno.scrollLeft = sx; okno.scrollTop = sy;
   }, celu = () => { mierka = 1; list.style.width = "100%"; okno.style.height = ""; };
   let stisk = null, tuk = 0, tx = 0, ty = 0; const dva = (e) => { const [a, b] = e.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; };
@@ -35,8 +36,8 @@ export function listZalmu(okno) {
   return {
     /** Ukáže stranu v tónine. plati() povie, či medzitým používateľ nezvolil inú. */
     async ukaz(v, posun, plati = () => true) {
-      const nova = v !== vrstvy, s = nova ? await obrazok(await rozbal(v.spolocne)) : null; let n; try { n = await obrazok(await rozbal(v.noty[posun - POSUN_MIN])); } catch (x) { pustit(s); if (plati()) { pustit(noty); noty = null; } throw x; } if (!plati()) { pustit(s); pustit(n); return; }
-      if (nova) { pustit(spodok); spodok = s; vrstvy = v; list.prepend(s); celu(); okno.scrollTop = okno.scrollLeft = 0; } const stare = noty; noty = n; n.dataset.posun = posun; list.append(n); pustit(stare);
+      const nova = v !== vrstvy, t = nova ? await rozbal(v.spolocne) : "", s = nova ? await obrazok(t) : null; let n; try { n = await obrazok(await rozbal(v.noty[posun - POSUN_MIN])); } catch (x) { pustit(s); if (plati()) { pustit(noty); noty = null; } throw x; } if (!plati()) { pustit(s); pustit(n); return; }
+      if (nova) { pustit(spodok); spodok = s; vrstvy = v; const r = rozmer(t); pomer = r ? r[1] / r[0] : 59496 / 84192; list.style.aspectRatio = `1 / ${pomer}`; list.prepend(s); celu(); okno.scrollTop = okno.scrollLeft = 0; } const stare = noty; noty = n; n.dataset.posun = posun; list.append(n); pustit(stare);
     },
     zavri() { pustit(spodok); pustit(noty); spodok = noty = vrstvy = null; celu(); },
   };
@@ -70,14 +71,15 @@ function vrstvaPdf(svg) {
     o.push("Q");
   }; kresli(doc.documentElement); return o.join("\n");
 }
-/** Jedna strana A4 na šírku z oboch vrstiev, nakreslená čiarami, takže je ostrá pri každej veľkosti. */
+/** PDF z oboch vrstiev, nakreslené čiarami, takže je ostré pri každej veľkosti. Žalm je jedna strana A4 na šírku, pieseň jedna alebo viac strán A4 na výšku pod sebou. */
 export async function vrstvyPdf(nazov, v, posun) {
-  const S = 841.89, V = 595.28, svg = await Promise.all([v.spolocne, v.noty[posun - POSUN_MIN]].map(rozbal)), vb = svg.map((t) => /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(t)?.slice(1).map(Number)); if (!vb[0] || !vb[1] || String(vb[0]) !== String(vb[1])) throw new Error("strana žalmu má neznámu veľkosť");
-  const [w, h] = vb[0], m = Math.min(S / w, V / h), kod = new TextEncoder().encode(`${m.toFixed(6)} 0 0 ${(-m).toFixed(6)} ${((S - w * m) / 2).toFixed(4)} ${((V + h * m) / 2).toFixed(4)} cm\n${svg.map(vrstvaPdf).join("\n")}`), obsah = await cezPrud(kod, new CompressionStream("deflate"));
-  const casti = [], xref = []; let n = 0; const enc = new TextEncoder(), pis = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; casti.push(b); n += b.length; }, obj = (i, ...t) => { xref[i] = n; pis(`${i} 0 obj\n`); t.forEach(pis); pis("\nendobj\n"); };
-  pis("%PDF-1.4\n"); pis(new Uint8Array([37, 226, 227, 207, 211, 10])); obj(1, "<< /Type /Catalog /Pages 2 0 R >>"); obj(2, "<< /Type /Pages /Count 1 /Kids [4 0 R] >>"); obj(3, `<< /Title <FEFF${[...Array(nazov.length)].map((_, i) => nazov.charCodeAt(i).toString(16).padStart(4, "0")).join("").toUpperCase()}> >>`);
-  obj(4, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${S} ${V}] /Resources << >> /Contents 5 0 R >>`); obj(5, `<< /Filter /FlateDecode /Length ${obsah.length} >>\nstream\n`, obsah, "\nendstream");
-  const zac = n; pis(`xref\n0 6\n0000000000 65535 f \n${xref.slice(1).map((x) => String(x).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 6 /Root 1 0 R /Info 3 0 R >>\nstartxref\n${zac}\n%%EOF\n`);
-  const p = Object.assign(document.createElement("canvas"), { width: 1403, height: 992 }), c = p.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, 1403, 992); for (const t of svg) { const i = await obrazok(t); c.drawImage(i, 0, 0, 1403, 992); URL.revokeObjectURL(i.src); }
-  const nahlad = await new Promise((ok) => p.toBlob(ok, "image/jpeg", 0.9)); p.width = p.height = 0; return { blob: new Blob(casti, { type: "application/pdf" }), stran: 1, nahlad };
+  const svg = await Promise.all([v.spolocne, v.noty[posun - POSUN_MIN]].map(rozbal)), vb = svg.map(rozmer); if (!vb[0] || !vb[1] || String(vb[0]) !== String(vb[1])) throw new Error("strana žalmu má neznámu veľkosť");
+  const [w, h] = vb[0], vyska = h > w, S = vyska ? 595.28 : 841.89, V = vyska ? 841.89 : 595.28, stran = vyska ? Math.max(1, Math.round(h / w * S / V)) : 1, hs = h / stran, m = Math.min(S / w, V / hs), kresba = svg.map(vrstvaPdf).join("\n"), enc = new TextEncoder();
+  const obsahy = await Promise.all(Array.from({ length: stran }, (_, i) => cezPrud(enc.encode(`${m.toFixed(6)} 0 0 ${(-m).toFixed(6)} ${((S - w * m) / 2).toFixed(4)} ${((V + hs * m) / 2 + i * hs * m).toFixed(4)} cm\n${kresba}`), new CompressionStream("deflate"))));
+  const casti = [], xref = []; let n = 0; const pis = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; casti.push(b); n += b.length; }, obj = (i, ...t) => { xref[i] = n; pis(`${i} 0 obj\n`); t.forEach(pis); pis("\nendobj\n"); };
+  pis("%PDF-1.4\n"); pis(new Uint8Array([37, 226, 227, 207, 211, 10])); obj(1, "<< /Type /Catalog /Pages 2 0 R >>"); obj(2, `<< /Type /Pages /Count ${stran} /Kids [${obsahy.map((_, i) => `${4 + 2 * i} 0 R`).join(" ")}] >>`); obj(3, `<< /Title <FEFF${[...Array(nazov.length)].map((_, i) => nazov.charCodeAt(i).toString(16).padStart(4, "0")).join("").toUpperCase()}> >>`);
+  obsahy.forEach((obsah, i) => { obj(4 + 2 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${S} ${V}] /Resources << >> /Contents ${5 + 2 * i} 0 R >>`); obj(5 + 2 * i, `<< /Filter /FlateDecode /Length ${obsah.length} >>\nstream\n`, obsah, "\nendstream"); });
+  const zac = n; pis(`xref\n0 ${xref.length}\n0000000000 65535 f \n${xref.slice(1).map((x) => String(x).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size ${xref.length} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${zac}\n%%EOF\n`);
+  const p = Object.assign(document.createElement("canvas"), { width: vyska ? 992 : 1403, height: vyska ? 1403 : 992 }), c = p.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, p.width, p.height); for (const t of svg) { const i = await obrazok(t); c.drawImage(i, 0, 0, p.width, p.height * stran); URL.revokeObjectURL(i.src); }
+  const nahlad = await new Promise((ok) => p.toBlob(ok, "image/jpeg", 0.9)); p.width = p.height = 0; return { blob: new Blob(casti, { type: "application/pdf" }), stran, nahlad };
 }

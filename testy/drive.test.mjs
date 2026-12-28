@@ -22,3 +22,8 @@ test("zber: každá funkcia má vlastný priečinok, staršie skladby sa doň pr
   assert.equal(v("2026-01-01 100000 noty akordy 11111111"), "Akordy zlepšovanie"); assert.ok(posli("2026-01-01 100000 noty akordy 11111111").uz); assert.equal(D.posli({ akcia: "zorad-zber", spravca }).presunute, 0);
   const E = await nahradnyDrive(); t.after(() => E.koniec()); assert.ok(E.posli({ akcia: "zorad-zber", spravca: E.vlast.get("spravca") }).ok); for (const m of ["Akordy zlepšovanie", "Noty zlepšovanie", "Noty písané rukou zlepšovanie", "Žalmy zlepšovanie"]) assert.equal(E.drive.filter((x) => x.name === m).length, 1, m);
 });
+test("piesne JKS majú na Drive vlastný priečinok a sú v zozname", async (t) => {
+  const D = await nahradnyDrive(); t.after(() => D.koniec()); const spravca = D.vlast.get("spravca"), kluc = D.vlast.get("kluc");
+  assert.ok(D.posli({ akcia: "pridaj-zalm", spravca, subor: "JKS 900 - Skúška.json", data: data("jks-900") }).ok); assert.equal(kde(D, "jks-900").join(), "Jednotný katolícky spevník");
+  assert.equal(D.posli({ kluc, akcia: "zalmy" }).zalmy.map((z) => z.id).join(), "jks-900"); assert.ok(D.posli({ kluc, akcia: "zalm", ids: ["jks-900"] }).ok);
+});

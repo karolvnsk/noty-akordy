@@ -12,7 +12,7 @@
  */
 const PRIECINOK = 'Noty a akordy - zber';
 const SPEVNIK = 'spevnik žalmy';
-const DRUHY = ['Žalmy', 'Aleluja', 'Sekvencie']; // priečinky v spevníku
+const DRUHY = ['Žalmy', 'Aleluja', 'Sekvencie', 'Jednotný katolícky spevník']; // priečinky v spevníku
 const ZLEPSOVANIE = { akordy: 'Akordy zlepšovanie', noty: 'Noty zlepšovanie', rukopis: 'Noty písané rukou zlepšovanie', zalm: 'Žalmy zlepšovanie' }; // priečinky v zbere
 const NAJVIAC_NARAZ = 10;                // žalmov v jednej odpovedi
 const NAJVIAC_BAJTOV = 25 * 1024 * 1024; // jeden súbor
@@ -113,7 +113,7 @@ function pridajZalm_(d, v) {
 
 /** Priečinok v spevníku podľa označenia strany, ako v aplikácii. Keď ešte nie je, vytvorí ho. */
 function druh_(id, v) {
-  const m = /-(aleluja|sekvencia)(?=-|$)/.exec(id), meno = !m ? DRUHY[0] : m[1] === 'aleluja' ? DRUHY[1] : DRUHY[2];
+  const m = /-(aleluja|sekvencia)(?=-|$)/.exec(id), meno = id.startsWith('jks-') ? DRUHY[3] : !m ? DRUHY[0] : m[1] === 'aleluja' ? DRUHY[1] : DRUHY[2];
   if (!v.getProperty('spevnik ' + meno)) v.setProperty('spevnik ' + meno, Drive.Files.create({ name: meno, mimeType: JE_PRIECINOK, parents: [v.getProperty('spevnik')] }).id);
   return v.getProperty('spevnik ' + meno);
 }

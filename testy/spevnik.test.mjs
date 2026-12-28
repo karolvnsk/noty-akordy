@@ -31,3 +31,14 @@ test("spevník: tónina podľa basu, ktorý na konci drží dlhú notu", () => {
   assert.equal(nazovToniny(o, 0), "g mol"); assert.equal(nazovToniny(o, 2), "a mol");
   const druha = { ...o.sekcie[0], stlpce: [{ noty: [nota(1, 1, 20, -1)] }] }; assert.equal(nazovToniny({ cislo: "Sekvencia", sekcie: [o.sekcie[0], druha] }, 0), "B dur"); assert.equal(nazovToniny({ cislo: "Sekvencia", sekcie: [] }, 0), nazovToniny({ cislo: "S 1", sekcie: [] }, 0));
 });
+import { OBDOBIA, PRIECINKY, najdi as najdiV, vObdobi, zorad as zoradV } from "../web/spevnik.js";
+test("spevník: piesne JKS majú vlastný priečinok, obdobie podľa čísla a hľadanie podľa čísla", () => {
+  const p = (n, nazov = "Skúšobná pieseň") => ({ ...zalm(), id: `jks-${String(n).padStart(3, "0")}`, nazov, zdroj: { strana: 7 } });
+  assert.equal(priecinok(p(5)), "jks"); assert.ok(PRIECINKY.some((x) => x.id === "jks")); assert.equal(priecinok({ id: "k-005-z5" }), "zalmy");
+  const patri = (n) => OBDOBIA.filter((o) => vObdobi(p(n), o.id)).map((o) => o.id);
+  for (const [n, o] of [[1, "advent"], [33, "advent"], [34, "vianoce"], [120, "vianoce"], [121, "post"], [192, "velkanoc"], [226, "velkanoc"], [304, "litanie"], [328, "maria"], [417, "svati"], [478, "zosnuli"]]) assert.deepEqual(patri(n), [o], String(n));
+  for (const [n, o] of [[227, "srdce"], [236, "omsa"], [260, "oltarna"], [541, "ine"]]) assert.deepEqual(patri(n).sort(), ["cezrok", o].sort(), String(n));
+  assert.ok(vObdobi(p(5), "")); const L = [p(70), p(7), { ...zalm(), id: "k-070-z1", zdroj: { strana: 70 } }];
+  assert.deepEqual(najdiV(L, "7").filter((x) => x.id.startsWith("jks")).map((x) => x.id), ["jks-007"]); assert.deepEqual(najdiV(L, "strana 7").map((x) => x.id), ["jks-070", "jks-007"]);
+  assert.deepEqual(zoradV([...L]).map((x) => x.id), ["k-070-z1", "jks-007", "jks-070"]);
+});
