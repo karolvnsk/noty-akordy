@@ -3,7 +3,7 @@
  *
  * Beží v účte toho, kto ho nasadil. Prijme fotku alebo výstup z aplikácie a uloží ho do priečinka
  * „Noty a akordy - zber“. Zo zberu nič nečíta späť, neprepisuje a nemaže.
- * Z priečinka „spevnik žalmy“ dáva aplikácii schválené žalmy. Pridať alebo opraviť ich vie len správca
+ * Z priečinka „spevnik žalmy“ dáva aplikácii schválené strany, má v ňom samostatné priečinky Žalmy, Aleluja a Sekvencie. Pridať alebo opraviť ich vie len správca
  * s vlastným kľúčom, prístupový kód používateľov na to nestačí.
  * Oprávnenie drive.file znamená, že skript vidí len súbory, ktoré sám vytvoril, nie zvyšok Drive.
  *
@@ -12,6 +12,7 @@
  */
 const PRIECINOK = 'Noty a akordy - zber';
 const SPEVNIK = 'spevnik žalmy';
+const DRUHY = ['Žalmy', 'Aleluja', 'Sekvencie']; // priečinky v spevníku
 const NAJVIAC_NARAZ = 10;                // žalmov v jednej odpovedi
 const NAJVIAC_BAJTOV = 25 * 1024 * 1024; // jeden súbor
 const NAJVIAC_ZA_DEN = 600;              // súborov spolu, poistka proti zahlteniu
@@ -47,6 +48,7 @@ function doPost(e) {
 function prijmi_(d) {
   const v = PropertiesService.getScriptProperties(), kluc = v.getProperty('kluc');
   if (d.akcia === 'pridaj-zalm') return pridajZalm_(d, v);
+  if (d.akcia === 'zorad-spevnik') return zoradSpevnik_(d, v);
   if (!kluc || d.kluc !== kluc) return { ok: false, chyba: 'kluc' };
   if (d.akcia === 'skuska') return { ok: true };
   if (d.akcia === 'zalmy') return { ok: true, zalmy: zoznamZalmov_(v).map((z) => z.udaje) };
@@ -70,10 +72,11 @@ function prijmi_(d) {
 }
 
 /** Schválené žalmy v spevníku. Údaje do zoznamu sú v popise súboru, aby sa súbory nemuseli otvárať. */
-function zoznamZalmov_(v) {
-  const kde = v.getProperty('spevnik'), von = []; let dalej; if (!kde) return von;
+function zoznamZalmov_(v, lenKoren) {
+  const koren = v.getProperty('spevnik'), von = []; let dalej; if (!koren) return von;
+  const kde = [koren].concat(lenKoren ? [] : DRUHY.map((x) => v.getProperty('spevnik ' + x)).filter(Boolean)).map((x) => "'" + x + "' in parents").join(' or ');
   do {
-    const r = Drive.Files.list({ q: "'" + kde + "' in parents and trashed = false", pageSize: 500, pageToken: dalej, fields: 'nextPageToken, files(id, description)' });
+    const r = Drive.Files.list({ q: '(' + kde + ') and trashed = false', pageSize: 500, pageToken: dalej, fields: 'nextPageToken, files(id, description)' });
     for (const f of r.files || []) { try { const u = JSON.parse(f.description); if (u.id) von.push({ subor: f.id, udaje: u }); } catch (x) { /* cudzí súbor */ } }
     dalej = r.nextPageToken;
   } while (dalej);
@@ -101,8 +104,27 @@ function pridajZalm_(d, v) {
   const zamok = LockService.getScriptLock(); zamok.waitLock(60000);
   try {
     const uz = zoznamZalmov_(v).find((x) => x.udaje.id === z.id), blob = Utilities.newBlob(JSON.stringify({ druh: s.druh, text: d.data }), TYPY.json, d.subor), popis = { name: d.subor, description: JSON.stringify(udaje) };
-    if (uz) Drive.Files.update(popis, uz.subor, blob); else Drive.Files.create(Object.assign({ parents: [v.getProperty('spevnik')] }, popis), blob);
+    if (uz) Drive.Files.update(popis, uz.subor, blob); else Drive.Files.create(Object.assign({ parents: [druh_(z.id, v)] }, popis), blob);
     return { ok: true, uz: !!uz };
+  } finally { zamok.releaseLock(); }
+}
+
+/** Priečinok v spevníku podľa označenia strany, ako v aplikácii. Keď ešte nie je, vytvorí ho. */
+function druh_(id, v) {
+  const m = /-(aleluja|sekvencia)(?=-|$)/.exec(id), meno = !m ? DRUHY[0] : m[1] === 'aleluja' ? DRUHY[1] : DRUHY[2];
+  if (!v.getProperty('spevnik ' + meno)) v.setProperty('spevnik ' + meno, Drive.Files.create({ name: meno, mimeType: JE_PRIECINOK, parents: [v.getProperty('spevnik')] }).id);
+  return v.getProperty('spevnik ' + meno);
+}
+
+/** Správca: strany, ktoré ležia priamo v spevníku, presunie do ich priečinkov. Skončí pred časovým limitom Googlu a povie, koľko zostáva. */
+function zoradSpevnik_(d, v) {
+  const spravca = v.getProperty('spravca');
+  if (!spravca || d.spravca !== spravca) return { ok: false, chyba: 'kluc' };
+  const zamok = LockService.getScriptLock(); zamok.waitLock(60000);
+  try {
+    const koren = v.getProperty('spevnik'), L = zoznamZalmov_(v, true), koniec = Date.now() + 200000; let n = 0;
+    for (const x of L) { if (Date.now() > koniec) break; Drive.Files.update({}, x.subor, null, { addParents: druh_(x.udaje.id, v), removeParents: koren }); n++; }
+    return { ok: true, presunute: n, zostava: L.length - n };
   } finally { zamok.releaseLock(); }
 }
 
