@@ -64,8 +64,14 @@ export function najdi(zoznam, hladane) {
   const slova = h.split(/\s+/); return zoznam.filter((z) => { const o = z.original, refren = o.sekcie.find((q) => q.typ === "refren")?.stlpce.map((c) => c.text?.r?.[0] ?? "").filter(Boolean).join(" ").replace(/- /g, "") ?? "", t = bezDiakritiky([z.nazov, kdeJe(z), o.hlava.nad, o.hlava.titul, refren].join(" ")); return slova.every((s) => t.includes(s)); });
 }
 
+/** Pre názov tóniny: posledný tón basu, aj keď ho bas drží a vyššie hlasy ešte idú ďalej. Pri žalme na konci refrénu, pri sekvencii na konci strany. */
+function sPoslednymBasom(o) {
+  const q = o.cislo === "Sekvencia" ? o.sekcie.at(-1) : o.sekcie[0], N = (q?.stlpce ?? []).flatMap((c) => (c.noty ?? []).filter((n) => !n.pomlcka)); if (!N.length) return o;
+  const os = Math.max(...N.map((n) => n.os)), dolu = N.filter((n) => n.os === os), hlas = Math.max(...dolu.map((n) => n.hlas ?? 0));
+  return { sekcie: [{ ...q, stlpce: [{ noty: [dolu.filter((n) => (n.hlas ?? 0) === hlas).at(-1)] }] }] };
+}
 /** Názov tóniny po posune, napríklad „D dur“. */
-export const nazovToniny = (original, posun) => tonina(original, posunKvint(original.sekcie[0]?.tonina ?? 0, posun));
+export const nazovToniny = (original, posun) => tonina(sPoslednymBasom(original), posunKvint(original.sekcie[0]?.tonina ?? 0, posun));
 /** Riadok na spodok žalmu (hotové vrstvy z knihy ho v strane už majú), napríklad „Znížené o 2 poltóny oproti originálu (z C dur do B dur)“. Pri origináli je prázdny. */
 export function popisPosunu(original, posun) { const n = Math.abs(posun); return n ? `${posun < 0 ? "Znížené" : "Zvýšené"} o ${n} ${n === 1 ? "poltón" : n < 5 ? "poltóny" : "poltónov"} oproti originálu (z ${nazovToniny(original, 0)} do ${nazovToniny(original, posun)})` : ""; }
 /** Ponuka tónin: originál a najbližšie posuny nadol aj nahor, každá tónina raz. */
