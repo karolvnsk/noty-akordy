@@ -1,6 +1,6 @@
 // Jednoduchý server len pre tento počítač. Úmyselne bez hlavičiek COOP/COEP, rovnako ako GitHub Pages.
 import { createReadStream, statSync } from "node:fs"; import { createServer } from "node:http"; import { extname, join, normalize, sep } from "node:path"; import { fileURLToPath } from "node:url";
-const TYP = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json" };
+const TYP = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json" };
 export function spusti(korene, port = 8123) {
   return new Promise((ok) => { const s = createServer((q, r) => {
     const cesta = decodeURIComponent(new URL(q.url, "http://x").pathname);

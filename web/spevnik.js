@@ -3,35 +3,43 @@
 import { posunKvint } from "./partitura.js";
 import { platnyZalm } from "./sklad.js";
 import { tonina } from "./zalm.js";
+import { platneVrstvy } from "./zalm-vrstvy.js";
 
-let db; const otvor = () => db ??= new Promise((ok, zle) => { const r = indexedDB.open("noty-akordy-spevnik", 1); r.onupgradeneeded = () => { r.result.createObjectStore("zalmy", { keyPath: "id" }); r.result.createObjectStore("tlac", { keyPath: "id" }); }; r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); db = null; }; ok(r.result); }; r.onerror = () => { db = null; zle(r.error); }; });
+let db; const otvor = () => db ??= new Promise((ok, zle) => { const r = indexedDB.open("noty-akordy-spevnik", 2); r.onupgradeneeded = () => { for (const s of ["zalmy", "tlac", "vrstvy"]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: "id" }); }; r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); db = null; }; ok(r.result); }; r.onerror = () => { db = null; zle(r.error); }; });
 const rob = async (sklad, rezim, f) => { const d = await otvor(); return new Promise((ok, zle) => { const t = d.transaction(sklad, rezim), q = f(t.objectStore(sklad)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => zle(t.error); }); };
 
-/** Odtlačok originálu: „overený“ platí len pre presne ten prepis, ktorý bol schválený. */
-export async function odtlacok(original) { const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(original)))); return [...d.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
-export const jeOvereny = async (z) => !!z.overene && z.overene.odtlacok === await odtlacok(z.original);
+const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const odtlacokVrstiev = (v) => sha(JSON.stringify([v.spolocne, ...v.noty]));
+/** Odtlačok žalmu: „overený“ platí len pre presne ten prepis (a tie nakreslené vrstvy), ktorý bol schválený. Žalm bez vrstiev má odtlačok len z prepisu. */
+export async function odtlacok(original, vrstvy, hotovy) { const h = vrstvy ? await odtlacokVrstiev(vrstvy) : hotovy; return (await sha(JSON.stringify(original) + (h ? "\n" + h : ""))).slice(0, 24); }
+/** V zozname sú žalmy bez vrstiev, len s ich odtlačkom. Pri otvorení sa overia aj samotné vrstvy. */
+export const jeOvereny = async (z) => !!z.overene && z.overene.odtlacok === await odtlacok(z.original, z.vrstvy, z.vrstvyOdtlacok);
 
 const veta = (t) => typeof t === "string";
 /** Skontroluje súbor so spevníkom. Vráti zoznam žalmov, pri chybe vyhodí výnimku a nič sa neuloží. */
 export function precitajSpevnik(text) {
   let d; try { d = JSON.parse(text); if (d?.druh === "noty-akordy-spevnik" && veta(d.text)) d = JSON.parse(d.text); /* súbor z Drive */ } catch { throw new Error("súbor je poškodený"); }
   if (d?.druh !== "noty-akordy-spevnik" || !Array.isArray(d.zalmy) || !d.zalmy.length) throw new Error("toto nie je súbor so spevníkom"); if (d.verzia !== 1) throw new Error("súbor je z novšej verzie, najprv aktualizuj aplikáciu");
-  const id = new Set(); for (const z of d.zalmy) { if (!veta(z?.id) || !z.id || id.has(z.id) || !veta(z.nazov) || !z.original || !platnyZalm({ ...z.original, posun: 0 }) || (z.zdroj?.strana !== undefined && !Number.isInteger(z.zdroj.strana))) throw new Error(`žalm „${z?.nazov ?? z?.id ?? "?"}“ je poškodený`); id.add(z.id); }
+  const id = new Set(); for (const z of d.zalmy) { if (!veta(z?.id) || !z.id || id.has(z.id) || !veta(z.nazov) || !z.original || !platnyZalm({ ...z.original, posun: 0 }) || (z.zdroj?.strana !== undefined && !Number.isInteger(z.zdroj.strana)) || (z.vrstvy !== undefined && !platneVrstvy(z.vrstvy))) throw new Error(`žalm „${z?.nazov ?? z?.id ?? "?"}“ je poškodený`); delete z.vrstvyOdtlacok; id.add(z.id); }
   return d.zalmy;
 }
 /** Vloží alebo obnoví žalmy. Tónina zvolená pre tlač ostane. */
-export async function vlozSpevnik(text) { const z = precitajSpevnik(text); await rob("zalmy", "readwrite", (o) => { for (const x of z) o.put(x); }); return z.length; }
+export async function vlozSpevnik(text) { const z = precitajSpevnik(text), h = []; for (const x of z) h.push(x.vrstvy && await odtlacokVrstiev(x.vrstvy)); const d = await otvor();
+  await new Promise((ok, zle) => { const t = d.transaction(["zalmy", "vrstvy"], "readwrite"), o = t.objectStore("zalmy"), v = t.objectStore("vrstvy"); t.oncomplete = ok; t.onerror = t.onabort = () => zle(t.error); z.forEach(({ vrstvy, ...x }, i) => { if (vrstvy) { o.put({ ...x, vrstvyOdtlacok: h[i] }); v.put({ id: x.id, spolocne: vrstvy.spolocne, noty: vrstvy.noty }); } else { o.put(x); v.delete(x.id); } }); }); return z.length;
+}
+/** Žalm aj s vrstvami, ak ich má. Načítajú sa až pri otvorení, aby zoznam ostal rýchly. Ak sa stratili, žalm prestane byť overený a ponúkne sa znova na stiahnutie. */
+export async function sVrstvami(z) { if (!z.vrstvyOdtlacok) return z; const v = await rob("vrstvy", "readonly", (o) => o.get(z.id)); if (v && platneVrstvy(v)) return { ...z, vrstvy: { spolocne: v.spolocne, noty: v.noty } }; const { vrstvyOdtlacok, ...x } = z; x.overene = null; await rob("zalmy", "readwrite", (o) => o.put(x)); return x; }
 /** Zoznam z Drive bez poškodených položiek, v podobe, v akej sa dá hľadať a zoradiť spolu s vloženými žalmami. */
 export const precitajZoznam = (z) => (Array.isArray(z) ? z : []).filter((x) => veta(x?.id) && veta(x.nazov) && veta(x.odtlacok)).map((x) => ({ id: x.id, nazov: x.nazov, odtlacok: x.odtlacok, naDrive: true, zdroj: { strana: Number.isInteger(x.strana) ? x.strana : undefined }, original: { cislo: veta(x.cislo) ? x.cislo : "", hlava: { nad: "", titul: "" }, sekcie: [] } }));
 /** Čo treba stiahnuť: žalmy, ktoré tu nie sú, alebo ich Drive má v novšej podobe. */
 export const naStiahnutie = (zoznam, tu) => zoznam.filter((x) => { const z = tu.find((y) => y.id === x.id); return !z || z.overene?.odtlacok !== x.odtlacok; });
-/** Stiahne žalmy po desiatich. vypytaj pošle otázku na Drive, postup dostane počet hotových. */
+/** Stiahne žalmy po štyroch, lebo s vrstvami má jeden aj 1 MB. vypytaj pošle otázku na Drive, postup dostane počet hotových. */
 export async function stiahni(ids, vypytaj, postup = () => {}) {
-  let n = 0; for (let i = 0; i < ids.length; i += 10) { const cast = ids.slice(i, i + 10), o = await vypytaj({ akcia: "zalm", ids: cast }); for (const t of o.subory) { for (const z of precitajSpevnik(t)) if (!cast.includes(z.id) || !await jeOvereny(z)) throw new Error(`žalm „${z.nazov}“ prišiel poškodený`); n += await vlozSpevnik(t); } postup(n); } return n;
+  let n = 0; for (let i = 0; i < ids.length; i += 4) { const cast = ids.slice(i, i + 4), o = await vypytaj({ akcia: "zalm", ids: cast }); for (const t of o.subory) { for (const z of precitajSpevnik(t)) if (!cast.includes(z.id) || !await jeOvereny(z)) throw new Error(`žalm „${z.nazov}“ prišiel poškodený`); n += await vlozSpevnik(t); } postup(n); } return n;
 }
 export const zorad = (z) => z.sort((a, b) => (a.zdroj?.strana ?? 0) - (b.zdroj?.strana ?? 0) || a.nazov.localeCompare(b.nazov, "sk"));
 export const zalmy = async () => zorad(await rob("zalmy", "readonly", (o) => o.getAll()));
-export async function vymazSpevnik() { await rob("zalmy", "readwrite", (o) => o.clear()); await rob("tlac", "readwrite", (o) => o.clear()); }
+export async function vymazSpevnik() { await rob("zalmy", "readwrite", (o) => o.clear()); await rob("vrstvy", "readwrite", (o) => o.clear()); await rob("tlac", "readwrite", (o) => o.clear()); }
 export const uprava = async (id) => (await rob("tlac", "readonly", (o) => o.get(id))) ?? { id, posun: 0, nasirku: true };
 export const ulozUpravu = (t) => rob("tlac", "readwrite", (o) => o.put(t));
 
@@ -50,4 +58,4 @@ export const nazovToniny = (original, posun) => tonina(original, posunKvint(orig
 /** Ponuka tónin: originál a najbližšie posuny nadol aj nahor, každá tónina raz. */
 export const toniny = (original) => Array.from({ length: 12 }, (_, i) => i - 5).map((posun) => ({ posun, nazov: nazovToniny(original, posun) }));
 /** Kópia na zobrazenie a tlač. Originál ostane nedotknutý. */
-export function pohlad(z, t) { const o = structuredClone(z.original); for (const q of o.sekcie) q.spevnik = true; return { ...o, druh: "zalm", id: z.id, nazov: `${z.nazov}, ${nazovToniny(z.original, t.posun)}`, posun: t.posun, nasirku: t.nasirku, fotky: [] }; }
+export function pohlad(z, t) { const o = structuredClone(z.original); for (const q of o.sekcie) q.spevnik = true; return { ...o, druh: "zalm", id: z.id, nazov: `${z.nazov}, ${nazovToniny(z.original, t.posun)}`, posun: t.posun, nasirku: t.nasirku, fotky: [], ...(z.vrstvy && { vrstvy: z.vrstvy }) }; }
