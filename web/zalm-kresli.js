@@ -49,7 +49,7 @@ export function versSvg(v, f, W, slab, vybrane) {
 
 /** Strana A4 na šírku (alebo na výšku) podľa vzoru. kresliNoty(sekcia, šírka, mierka) vráti pripojený element so SVG. Vráti [canvas] po stranách. */
 export async function stranyZalmu(s, { W, H }, kresliNoty) {
-  const pl = [], nadp = (c, t, x, y, f, st, vpravo) => { c.font = `${st} ${f}px ${PISMO}`; c.textAlign = vpravo ? "right" : "left"; c.fillText(t, x, y); }, od = posunKvint(s.sekcie[0]?.tonina ?? 0, s.posun), smer = s.posun % 12 ? `transponované z ${tonina(s)} do ${tonina(s, od)}` : "";
+  const pl = [], nadp = (c, t, x, y, f, st, vpravo) => { c.font = `${st} ${f}px ${PISMO}`; c.textAlign = vpravo ? "right" : "left"; c.fillText(t, x, y); }, od = posunKvint(s.sekcie[0]?.tonina ?? 0, s.posun), smer = s.posun % 12 && s.spodok === undefined ? `transponované z ${tonina(s)} do ${tonina(s, od)}` : "";
   const lam = (c, t, f, st, w) => { c.font = `${st} ${f}px ${PISMO}`; const r = []; let a = ""; for (const q of t.split(/\s+/).filter(Boolean)) { if (a && c.measureText(`${a} ${q}`).width > w) { r.push(a); a = q; } else a = a ? `${a} ${q}` : q; } if (a) r.push(a); return r; };
   const zloz = async (k) => { // k = zmenšenie 1 → 0.6
     const f = 31 * k, O = Math.round(W * (0.045 + 0.02 * (k - 0.6))), sir = W - 2 * O, c0 = document.createElement("canvas").getContext("2d"), bl = []; const h = s.hlava, pravy = Math.max(0, c0.measureText("").width, sir * 0.27);

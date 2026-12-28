@@ -298,6 +298,7 @@ async function otvorZalm(zo) {
 async function ukazZalmVTonine() {
   const { z, t } = zalm, k = ++kresba, plati = () => k === kresba && zalm?.z === z, s = spevnik.pohlad(z, t); Object.defineProperty(s, "nasirku", { get: () => t.nasirku, set: (v) => { t.nasirku = v; spevnik.ulozUpravu(t).catch((x) => console.warn(x)); }, enumerable: true }); skladba = s;
   $("sp-tonina").value = t.posun; $("sp-nizsie").disabled = t.posun <= -5; $("sp-vyssie").disabled = t.posun >= 6;
+  $("sp-spodok").textContent = s.spodok;
   if (z.vrstvy) { try { await listok.ukaz(z.vrstvy, t.posun, plati); } catch (x) { if (plati()) hlas(`Žalm sa nepodarilo zobraziť: ${x.message}.`, true); } return; }
   const w = Math.max(280, $("sp-verse").clientWidth - 12); $("sp-verse").replaceChildren(...s.verse.map((v) => versSvg(v, 19, w, [], null)));
   try { await ukazNotyZalmu($("sp-noty"), s, plati); } catch (x) { if (plati()) hlas(`Noty sa nepodarilo nakresliť: ${x.message}`, true); }

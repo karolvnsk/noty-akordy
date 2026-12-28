@@ -55,7 +55,9 @@ export function najdi(zoznam, hladane) {
 
 /** Názov tóniny po posune, napríklad „D dur“. */
 export const nazovToniny = (original, posun) => tonina(original, posunKvint(original.sekcie[0]?.tonina ?? 0, posun));
+/** Riadok na spodok žalmu (hotové vrstvy z knihy ho v strane už majú), napríklad „Znížené o 2 poltóny oproti originálu (z C dur do B dur)“. Pri origináli je prázdny. */
+export function popisPosunu(original, posun) { const n = Math.abs(posun); return n ? `${posun < 0 ? "Znížené" : "Zvýšené"} o ${n} ${n === 1 ? "poltón" : n < 5 ? "poltóny" : "poltónov"} oproti originálu (z ${nazovToniny(original, 0)} do ${nazovToniny(original, posun)})` : ""; }
 /** Ponuka tónin: originál a najbližšie posuny nadol aj nahor, každá tónina raz. */
 export const toniny = (original) => Array.from({ length: 12 }, (_, i) => i - 5).map((posun) => ({ posun, nazov: nazovToniny(original, posun) }));
 /** Kópia na zobrazenie a tlač. Originál ostane nedotknutý. */
-export function pohlad(z, t) { const o = structuredClone(z.original); for (const q of o.sekcie) q.spevnik = true; return { ...o, druh: "zalm", id: z.id, nazov: `${z.nazov}, ${nazovToniny(z.original, t.posun)}`, posun: t.posun, nasirku: t.nasirku, fotky: [], ...(z.vrstvy && { vrstvy: z.vrstvy }) }; }
+export function pohlad(z, t) { const o = structuredClone(z.original); for (const q of o.sekcie) q.spevnik = true; return { ...o, druh: "zalm", id: z.id, nazov: `${z.nazov}, ${nazovToniny(z.original, t.posun)}`, posun: t.posun, nasirku: t.nasirku, spodok: popisPosunu(z.original, t.posun), fotky: [], ...(z.vrstvy && { vrstvy: z.vrstvy }) }; }
