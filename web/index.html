@@ -10,6 +10,7 @@
 <main id="o-uvod">
   <button id="fotit" class="velke"><b>ODFOTIŤ</b><small>Akordy, noty alebo žalm z fotky či PDF</small></button>
   <button id="sp-otvor" class="velke piate"><b>SPEVNÍK</b><small>Hotové žalmy, Aleluja, sekvencie a piesne JKS, netreba fotiť</small></button>
+  <button id="om-otvor" class="velke omsa"><b>OMŠA</b><small>Priprav si skladby na omšu a hraj z tabletu</small></button>
   <h2>Uložené skladby</h2><ul id="zoznam"></ul><p id="prazdne">Zatiaľ tu nič nie je. Prečítaná skladba sa uloží sama.</p>
   <button id="zber" class="vedl">Prihlásiť sa</button>
   <details id="nastavenia"><summary>Záloha a nastavenia</summary>
@@ -33,9 +34,11 @@
   <div id="sp-priecinky"></div>
   <button id="sp-vsetky" hidden></button>
   <input id="sp-hladaj" type="search" aria-label="Hľadať v spevníku" placeholder="Číslo žalmu, strana alebo názov" autocomplete="off" enterkeyhint="search">
+  <button id="sp-oblub" class="vedl oblub" aria-pressed="false">★ Obľúbené</button>
   <select id="sp-obdobie" aria-label="Obdobie alebo druh piesne" hidden></select>
   <p id="sp-nic" hidden>Nič som nenašiel. Skús číslo žalmu alebo piesne, napríklad „128“, stranu, napríklad „strana 21“, alebo slovo z názvu.</p>
   <ul id="sp-zoznam" class="zoznam"></ul>
+  <p id="sp-bezhviezd" hidden>Zatiaľ tu nemáš žiadnu obľúbenú skladbu. Ťukni pri skladbe na hviezdičku.</p>
   <p id="sp-prazdne" hidden>Zatiaľ tu nič nie je.</p>
   <div id="sp-sprava">
   <label class="tl vedl"><input type="file" id="f-spevnik" accept=".json,application/json" multiple><span>Vložiť súbor so spevníkom</span></label>
@@ -48,9 +51,48 @@
   <p id="sp-stav" class="box"></p>
   <div id="sp-casti" class="dvojica" hidden></div>
   <div class="lista"><span id="sp-lista" class="skupina"><button id="sp-nizsie" aria-label="O poltón nižšie">−</button><select id="sp-tonina" aria-label="Tónina"></select><button id="sp-vyssie" aria-label="O poltón vyššie">+</button></span><button id="sp-pdf">PDF</button></div>
+  <div id="sp-mojeB" class="moja"><button id="sp-hviezda" class="hviezda" aria-pressed="false" aria-label="Obľúbená skladba">☆</button><span id="sp-moja" role="status"></span><button id="sp-moja-spat" class="vedl" hidden></button><button id="sp-moja-uloz" class="vedl">Uložiť ako moju tóninu</button></div>
+  <p id="sp-zarad"><small></small></p>
   <div id="sp-kniha" hidden><div id="sp-list" tabindex="0" role="img" aria-label="Strana ako v knihe"><div></div></div><p><small><span id="sp-otoc">Otoč telefón na šírku. </span>Stranu zväčšíš dvoma prstami alebo dvojitým ťuknutím.</small></p></div>
   <div id="sp-hlava"></div><div id="sp-noty" class="papier"></div><div id="sp-verse" class="papier"></div><div id="sp-pata"></div><p id="sp-spodok"></p>
 </main>
+
+<main id="o-omse" hidden>
+  <button id="om-nova" class="velke omsa"><b>+ Nová omša</b><small>Vyberieš deň a aplikácia navrhne kroky</small></button>
+  <h2>Moje omše</h2><ul id="om-zoznam" class="zoznam omse"></ul><p id="om-prazdne">Zatiaľ tu nie je žiadna omša.</p>
+  <div id="om-vzoryB"><h2>Vzory</h2><p><small>Ťuknutím vznikne nová omša s rovnakými krokmi a skladbami.</small></p><ul id="om-vzory" class="zoznam omse"></ul></div>
+</main>
+
+<main id="o-omsa" hidden>
+  <input id="om-nazov" class="nadpis" aria-label="Názov omše" autocomplete="off">
+  <details id="om-den" class="box"><summary id="om-kedy"></summary>
+    <p class="popis">Deň</p><div id="om-druhy" class="cipy" role="group" aria-label="Druh dňa"></div>
+    <p class="popis">Obdobie</p><div id="om-obdobia" class="cipy" role="group" aria-label="Obdobie"></div>
+    <p class="popis">Rok čítaní</p><div id="om-roky" class="cipy" role="group" aria-label="Rok čítaní"></div>
+    <label><span class="popis">Ktorý deň (podľa neho navrhnem žalm a Aleluja)</span><select id="om-dni" class="siroky"></select></label>
+  </details>
+  <p id="om-stav" class="box" role="status"></p><button id="om-stiahni" hidden></button>
+  <div class="dvojica"><button id="om-knaz" class="vedl">Opýtaj sa kňaza</button><button id="om-hraj" class="hraj">▶ Hraj</button></div><button id="om-pokracuj" class="vedl" hidden></button>
+  <ol id="om-kroky"></ol>
+  <label><span class="popis">Pridať krok</span><select id="om-pridaj" class="siroky"></select></label>
+  <div class="dvojica"><button id="om-vzor" class="vedl">Uložiť ako vzor</button><button id="om-kopia" class="vedl">Použiť znova</button></div>
+  <button id="om-zmaz" class="zmazat"></button>
+</main>
+
+<main id="o-vyber" hidden>
+  <input id="vy-hladaj" type="search" class="hladaj" aria-label="Hľadať skladbu" placeholder="Číslo alebo názov" autocomplete="off" enterkeyhint="search">
+  <div id="vy-karty" class="cipy" role="group" aria-label="Ktoré skladby ukázať"></div>
+  <ul id="vy-zoznam" class="zoznam"></ul><p id="vy-nic" hidden></p>
+  <button id="vy-bez" class="zmazat">Nechať krok bez skladby</button>
+</main>
+
+<main id="o-knaz" hidden><p id="kn-omsa"></p><div id="kn-otazky"></div><label><span class="popis">Niečo navyše</span><textarea id="kn-navyse" rows="3" maxlength="300" placeholder="Napríklad krst, požehnanie, iná pieseň na záver"></textarea></label><button id="kn-hotovo">Hotovo</button></main>
+
+<div id="hraj" hidden>
+  <div id="h-hore"><button id="h-zavri" aria-label="Skončiť hranie">✕</button><div id="h-nazov"><b id="h-cast"></b><span id="h-skladba"></span></div><button id="h-tonina"></button><button id="h-krokyB">Kroky</button></div>
+  <div id="h-plocha" tabindex="0"><div id="h-list" role="img" aria-label="Noty"><div></div></div><div id="h-prepis"><div id="h-noty"></div><div id="h-verse"></div></div><div id="h-prazdne"><p></p><button id="h-vyber">Vybrať skladbu</button></div></div>
+  <div id="h-dole"><button id="h-spat">‹ Späť</button><button id="h-pridaj" hidden>+ Pieseň</button><div id="h-potom"></div><button id="h-dalej">Ďalej ›</button></div>
+</div>
 
 <main id="o-strany" hidden><p id="s-rada"></p><div id="s-lista" class="dvojica"><button id="s-vsetky" class="vedl">Vybrať všetky</button><button id="s-citaj">Prečítať</button></div><div id="s-nahlady"></div></main>
 
@@ -109,6 +151,8 @@
   </div>
 </main>
 
+<dialog id="d-kroky" aria-labelledby="dk-titul"><h2 id="dk-titul">Kroky omše</h2><p id="dk-navyse" class="box" hidden></p><ol id="dk-zoznam"></ol><button id="dk-pridaj" class="vedl">+ Pieseň pri prijímaní</button><p><small id="dk-displej"></small></p><button id="dk-zavri">Zavrieť</button></dialog>
+<dialog id="d-tonina" aria-labelledby="dt-titul"><h2 id="dt-titul">Tónina</h2><span class="skupina"><button id="dt-nizsie" aria-label="O poltón nižšie">−</button><select id="dt-vyber" aria-label="Tónina"></select><button id="dt-vyssie" aria-label="O poltón vyššie">+</button></span><p id="dt-moja"></p><button id="dt-spat" class="vedl" hidden></button><button id="dt-uloz" class="vedl">Uložiť ako moju tóninu</button><p><small>Zmena platí len pre túto omšu. Moja tónina sa zmení, len keď ju uložíš.</small></p><button id="dt-zavri">Hotovo</button></dialog>
 <dialog id="d-akord"><form method="dialog"><h2 id="da-titul"></h2>
   <input id="da-vstup" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Akord" placeholder="napríklad Ami7"><p id="da-chyba" class="chyba" role="alert"></p>
   <div class="dvojica" id="da-posun"><button type="button" class="vedl" id="da-vlavo">← Posunúť</button><button type="button" class="vedl" id="da-vpravo">Posunúť →</button></div>

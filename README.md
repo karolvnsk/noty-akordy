@@ -59,3 +59,7 @@ Tlačené akordy, ktoré sú perom prečiarknuté a nahradené novými, sa vynec
 Pero a ceruzka môžu byť na jednej strane naraz: najprv sa oddelí pero podľa farby, potom bledé ťahy ceruzky. Vsuvkové značky „V“ sa zmažú a akord dotýkajúci sa písmena sa odreže nad riadkom.
 
 Každý riadok nôt sa číta trikrát z mierne upravených kópií a o rozdieloch rozhoduje väčšina (`web/hlasuj.js`). Slohy vytlačené bez nôt pod poslednou osnovou číta Tesseract.js.
+
+## Omša
+
+Sekcia OMŠA pripraví kroky omše podľa dňa a obdobia (`web/omsa.js`, `web/zaradenie.js`), ukáže ich na celú obrazovku a dá sa ovládať šípkami alebo pedálom (`web/omsa-obrazovka.js`). Hviezdičky, moje tóniny a omše sú v samostatnej databáze v zariadení (`web/moje.js`). Skúška: `node nastroje/skuska-omse.mjs <priečinok>`. Skúšobnú adresu pripraví `nastroje/skusobna-verzia.sh`.

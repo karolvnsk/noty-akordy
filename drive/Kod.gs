@@ -12,7 +12,7 @@
  */
 const PRIECINOK = 'Noty a akordy - zber';
 const SPEVNIK = 'spevnik žalmy';
-const DRUHY = ['Žalmy', 'Aleluja', 'Sekvencie', 'Jednotný katolícky spevník']; // priečinky v spevníku
+const DRUHY = ['Žalmy', 'Aleluja', 'Sekvencie', 'Jednotný katolícky spevník', 'Omšové spevy', 'Predohry a dohry']; // priečinky v spevníku
 const ZLEPSOVANIE = { akordy: 'Akordy zlepšovanie', noty: 'Noty zlepšovanie', rukopis: 'Noty písané rukou zlepšovanie', zalm: 'Žalmy zlepšovanie' }; // priečinky v zbere
 const NAJVIAC_NARAZ = 10;                // žalmov v jednej odpovedi
 const NAJVIAC_BAJTOV = 25 * 1024 * 1024; // jeden súbor
@@ -103,6 +103,7 @@ function pridajZalm_(d, v) {
   const z = s.druh === 'noty-akordy-spevnik' && s.zalmy && s.zalmy.length === 1 && s.zalmy[0];
   if (!z || !/^[\w-]{1,60}$/.test(z.id) || !z.overene || !z.overene.odtlacok || !/^[\p{L}\p{N} _.,-]{1,90}\.json$/u.test(d.subor || '')) return { ok: false, chyba: 'tvar' };
   const udaje = { id: z.id, nazov: z.nazov, cislo: z.original.cislo, strana: z.zdroj && z.zdroj.strana, odtlacok: z.overene.odtlacok };
+  if (z.zaradenie) udaje.zaradenie = z.zaradenie; // druh, obdobia a časti omše, na ktoré sa skladba hodí
   const zamok = LockService.getScriptLock(); zamok.waitLock(60000);
   try {
     const uz = zoznamZalmov_(v).find((x) => x.udaje.id === z.id), blob = Utilities.newBlob(JSON.stringify({ druh: s.druh, text: d.data }), TYPY.json, d.subor), popis = { name: d.subor, description: JSON.stringify(udaje) };
@@ -113,7 +114,7 @@ function pridajZalm_(d, v) {
 
 /** Priečinok v spevníku podľa označenia strany, ako v aplikácii. Keď ešte nie je, vytvorí ho. */
 function druh_(id, v) {
-  const m = /-(aleluja|sekvencia)(?=-|$)/.exec(id), meno = id.startsWith('jks-') ? DRUHY[3] : !m ? DRUHY[0] : m[1] === 'aleluja' ? DRUHY[1] : DRUHY[2];
+  const m = /-(aleluja|sekvencia)(?=-|$)/.exec(id), meno = id.startsWith('jks-') ? DRUHY[3] : id.startsWith('spev-') ? DRUHY[4] : id.startsWith('predohra-') ? DRUHY[5] : !m ? DRUHY[0] : m[1] === 'aleluja' ? DRUHY[1] : DRUHY[2];
   if (!v.getProperty('spevnik ' + meno)) v.setProperty('spevnik ' + meno, Drive.Files.create({ name: meno, mimeType: JE_PRIECINOK, parents: [v.getProperty('spevnik')] }).id);
   return v.getProperty('spevnik ' + meno);
 }
